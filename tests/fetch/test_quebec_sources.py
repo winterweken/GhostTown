@@ -144,3 +144,10 @@ def test_the_city_address_search_matches_the_file_spelling():
     assert quebec.search_addresses(net, "2325 rue de l'Université QC")[0]["label"] == "2325 Rue de l'Universite, Québec"
     assert [r["label"] for r in quebec.search_addresses(net, "rue saint-jean québec")] == []   # a number first
     assert len(quebec.search_addresses(net, "1 RUE")) == 2
+
+
+def test_buildings_from_a_server_that_ignores_paging_stop_and_say_so(monkeypatch):
+    monkeypatch.setattr(quebec, "WFS_PAGE", 2)
+    same = json.dumps({"type": "FeatureCollection", "features": [_feature(1), _feature(2)]}).encode()
+    with pytest.raises(SourceError, match="same page"):
+        quebec.buildings(FakeNet({quebec.PROVINCE: lambda url, data: same}), F, 300)

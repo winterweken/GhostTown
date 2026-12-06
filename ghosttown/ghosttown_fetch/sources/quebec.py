@@ -148,6 +148,7 @@ def buildings(net, frame, reach_m):
     while True:
         doc = json.loads(net.get(wfs_url(box, start), source=PROVINCE, check=_check_wfs))
         page = doc["features"]
+        before = len(found)
         for feature in page:
             key = (feature.get("properties") or {}).get("IDENTIFIANT")
             if key is None or key not in seen:
@@ -155,6 +156,9 @@ def buildings(net, frame, reach_m):
                 found.append(feature)
         if len(page) < WFS_PAGE:
             return found
+        if len(found) == before:   # a server that ignores startIndex would send this page for ever
+            raise SourceError("The province's building service sent the same page of outlines twice; "
+                              "try again in a minute.")
         start += WFS_PAGE
 
 

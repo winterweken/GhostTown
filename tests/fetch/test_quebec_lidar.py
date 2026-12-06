@@ -97,3 +97,29 @@ def test_a_sheet_it_cant_read_says_so(change, words):
 def test_covers_southern_quebec_only():
     assert lidar.covers(46.81, -71.20) and lidar.covers(45.50, -73.57)
     assert not lidar.covers(43.65, -79.38) and not lidar.covers(58.0, -68.0)
+
+
+def test_a_part_cut_short_is_refused_and_not_kept():
+    body, *_ = _site_sheet()
+
+    class ShortNet(RangeNet):
+        def get(self, url, **kw):
+            part = super().get(url, **{**kw, "check": None})
+            if kw.get("headers", {}).get("Range", "").startswith("bytes=0-"):
+                return part
+            short = part[:-7]
+            if kw.get("check"):
+                kw["check"](short)   # the real net runs the check before it keeps an answer
+            return short
+
+    with pytest.raises(SourceError, match="bytes of the"):   # the length check, before the net would keep it
+        lidar.fetch(ShortNet({"MHC_21L14SE.tif": body}), F, (-10.0, -10.0, 10.0, 10.0))
+
+
+def test_a_row_shorter_than_the_sheet_says_so():
+    body, *_ = _site_sheet()
+    layout = lidar.read_layout(body, lambda a, n: body[a:a + n])
+    layout.width += 5   # rows now decompress to fewer values than the sheet claims
+    net = RangeNet({"MHC_21L14SE.tif": body})
+    with pytest.raises(SourceError, match="row"):
+        lidar._rows(net, lidar.sheet_url("21L14SE"), layout, 0, 3, 0, layout.width - 1)

@@ -190,7 +190,11 @@ class Heights:
 
 
 def _ranged(net, url, start, length):
-    return net.get(url, source=SOURCE, headers={"Range": f"bytes={start}-{start + length - 1}"}, timeout=TIMEOUT_S)
+    def whole(body):   # a part cut short is refused before the net keeps it for 30 days
+        if len(body) != length:
+            raise _unreadable(f"the server sent {len(body)} bytes of the {length} asked for")
+    return net.get(url, source=SOURCE, headers={"Range": f"bytes={start}-{start + length - 1}"}, check=whole,
+                   timeout=TIMEOUT_S)
 
 
 def _layout(net, url):
@@ -217,6 +221,8 @@ def _rows(net, url, layout, r0, r1, c0, c1):
                 row = np.frombuffer(zlib.decompress(body[at:at + layout.counts[r]]), dtype="<f4")
             except zlib.error as e:
                 raise _unreadable(f"a row didn't decompress: {e}") from None
+            if len(row) != layout.width:
+                raise _unreadable(f"a row held {len(row)} values, not {layout.width}")
             out[r - r0] = row[c0:c1 + 1]
     if layout.nodata is not None:
         out[out == layout.nodata] = np.nan
