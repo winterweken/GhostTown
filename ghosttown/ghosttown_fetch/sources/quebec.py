@@ -32,6 +32,9 @@ FILES = {
     "land_use": f"{_DATA}/9f72df06-1b29-4647-831a-d10faa45a6aa/resource/20d0f1af-6f32-43aa-858c-6c5ba2800140/download/vdq-utilisationdusol.csv",
     "addresses": f"{_DATA}/2567eac8-a3ce-423a-a43d-6b8e74708c1d/resource/cef2c0b7-8eac-4466-9a0b-6987501edace/download/vdq-adresse.csv",
     "trees": f"{_DATA}/34103a43-3712-4a29-92e1-039e9188e915/resource/13a51853-a5b5-4add-8791-02ccba5c1be7/download/vdq-arbrerepertorie.csv",
+    "walkways": f"{_DATA}/decb9568-24e5-487d-94ab-0e9b9f5e2196/resource/b4d3f516-2ed3-464a-a795-60564c59ed56/download/vdq-infrastructurepietonne.csv",
+    # the rail file's CSV has no geometry column, so it is read as GeoJSON
+    "rail": f"{_DATA}/f60a3d1c-b797-4a67-861a-c06234551566/resource/e21709ff-7799-45bc-b6be-0f752fea0fe4/download/vdq-cheminfer.geojson",
 }
 WFS = "https://servicesvecto3.mern.gouv.qc.ca/geoserver/ReferentielBatiment_Pub/wfs"
 BUILDING_LAYER = "ReferentielBatiment_Pub:Empreintes_batiments"
@@ -71,20 +74,70 @@ def city_rows(net, what, columns, keep=None):
     return [row for row in reader if keep is None or keep(row)]
 
 
-def city_features(net, what, columns, frame, reach_m, *, geometry="GEOMETRIE", keep=None):
+_FIRST_POINT = re.compile(r"\(\s*(-?\d+(?:\.\d*)?)\s+(-?\d+(?:\.\d*)?)")
+
+
+def _may_reach(row, geometry, perimeter, frame, box):
+    """False only when a shape cannot touch the box: its first point is further from it than half its perimeter
+    (in metres), the most any part of a closed shape can stray from that point. Reading the WKT of each of the
+    land-use file's 160,000 shapes takes about 20 s; this test takes a fraction of a second."""
+    try:
+        half = float(row[perimeter]) / 2.0
+        found = _FIRST_POINT.search(row[geometry] or "")
+        lon, lat = float(found.group(1)), float(found.group(2))
+    except (KeyError, TypeError, ValueError, AttributeError):
+        return True
+    lon0, lat0, lon1, lat1 = box
+    dx = max(0.0, lon0 - lon, lon - lon1) * frame.kx
+    dy = max(0.0, lat0 - lat, lat - lat1) * frame.ky
+    return dx * dx + dy * dy <= (half + 1.0) ** 2
+
+
+def city_features(net, what, columns, frame, reach_m, *, geometry="GEOMETRIE", keep=None, perimeter=None):
     """GeoJSON-like features from one of the City's files, cut to the site's box: every row whose shape
-    touches it, the other columns as properties."""
-    rows = city_rows(net, what, columns + [geometry], keep)
+    touches it, the other columns as properties. With `perimeter`, the column holding each shape's perimeter
+    in metres, shapes too far away to reach the box are dropped before their geometry is read."""
+    box = lonlat_box(frame, reach_m)
+    rows = city_rows(net, what, columns + [geometry], keep)   # a file without the perimeter is read whole
+    if perimeter:
+        rows = [row for row in rows if _may_reach(row, geometry, perimeter, frame, box)]
     if not rows:
         return []
     shapes = shapely.from_wkt([row.get(geometry) or "GEOMETRYCOLLECTION EMPTY" for row in rows], on_invalid="ignore")
-    site = make_box(*lonlat_box(frame, reach_m))
+    site = make_box(*box)
     near = shapely.intersects(shapes, site)
     found = []
     for row, shape, inside in zip(rows, shapes, near):
         if inside and shape is not None and not shape.is_empty:
             props = {k: v for k, v in row.items() if k != geometry}
             found.append({"type": "Feature", "properties": props, "geometry": shapely.geometry.mapping(shape)})
+    return found
+
+
+def _check_geojson(what):
+    def check(body):
+        if b'"FeatureCollection"' not in body[:4096]:
+            raise _unreadable(what)
+    return check
+
+
+def city_geojson(net, what, frame, reach_m):
+    """Features from one of the City's GeoJSON files, cut to the site's box like city_features."""
+    body = net.get(FILES[what], source=CITY, check=_check_geojson(what), timeout=CITY_TIMEOUT_S)
+    try:
+        features = json.loads(body)["features"]
+    except (ValueError, KeyError, TypeError):
+        raise _unreadable(what) from None
+    site = make_box(*lonlat_box(frame, reach_m))
+    found = []
+    for feature in features:
+        try:
+            shape = shapely.geometry.shape(feature["geometry"])
+        except (KeyError, TypeError, AttributeError, ValueError, shapely.errors.GEOSException):
+            continue
+        if not shape.is_empty and shape.intersects(site):
+            found.append({"type": "Feature", "properties": feature.get("properties") or {},
+                          "geometry": shapely.geometry.mapping(shape)})
     return found
 
 

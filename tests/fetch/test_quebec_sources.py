@@ -154,3 +154,34 @@ def test_buildings_from_a_server_that_ignores_paging_stop_and_say_so(monkeypatch
     same = json.dumps({"type": "FeatureCollection", "features": [_feature(1), _feature(2)]}).encode()
     with pytest.raises(SourceError, match="same page"):
         quebec.buildings(FakeNet({quebec.PROVINCE: lambda url, data: same}), F, 300)
+
+
+def test_a_city_geojson_file_is_cut_to_the_site():
+    body = json.dumps({"type": "FeatureCollection", "features": [
+        {"type": "Feature", "properties": {"OBJECTID": 1}, "geometry": {"type": "LineString",
+                                                                         "coordinates": [[LON, LAT], [LON + 1e-3, LAT]]}},
+        {"type": "Feature", "properties": {"OBJECTID": 2}, "geometry": {"type": "LineString",
+                                                                         "coordinates": [[LON + 1, LAT], [LON + 1.1, LAT]]}},
+        {"type": "Feature", "properties": {"OBJECTID": 3}, "geometry": None}]}).encode()
+    found = quebec.city_geojson(_files({"rail": body}), "rail", F, 300)
+    assert [f["properties"]["OBJECTID"] for f in found] == [1]
+
+
+def test_a_city_geojson_file_that_isnt_says_so():
+    with pytest.raises(SourceError, match="rail"):
+        quebec.city_geojson(_files({"rail": b"<html>maintenance</html>"}), "rail", F, 300)
+
+
+def test_a_shape_too_small_to_reach_the_site_is_not_read():
+    far, near = LON + 0.05, LON          # 0.05° is about 3.8 km east
+    strip = f"POLYGON (({far} {LAT},{LON} {LAT},{LON} {LAT + 1e-4},{far} {LAT + 1e-4},{far} {LAT}))"
+    body = city_csv(["NO_SEQUENCE", "CODE_USAGE", "PERIMETRE", "geometry"], [
+        [1, "R", "80", square_wkt(near, LAT)],          # on the site
+        [2, "R", "80", square_wkt(far, LAT)],           # small and far: left out without being read
+        [3, "R", "7700", strip],                        # starts far but long enough to cross the site
+        [4, "R", "", square_wkt(near, LAT + 0.0005)],   # no perimeter: read as before
+        [5, "R", "80", "POLYGON ((not wkt"],            # never read, so never refused
+    ])
+    found = quebec.city_features(_files({"land_use": body}), "land_use", ["NO_SEQUENCE", "PERIMETRE"], F, 300,
+                                 geometry="geometry", perimeter="PERIMETRE")
+    assert sorted(f["properties"]["NO_SEQUENCE"] for f in found) == ["1", "3", "4"]

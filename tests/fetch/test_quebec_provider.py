@@ -8,6 +8,7 @@ from ghosttown_fetch import assemble, providers
 from ghosttown_fetch.frame import Frame
 from ghosttown_fetch.net import SourceError
 from ghosttown_fetch.sources import ontario_lidar, quebec, quebec_lidar
+from ghosttown_fetch.terrain import FlatTerrain
 from ghosttown_fetch.trees import tree_meshes
 from fakes import FakeNet, router
 from quebec_samples import CHATEAU, city_csv, jpeg, square_wkt
@@ -99,14 +100,37 @@ LAND = city_csv(["NO_SEQUENCE", "CODE_USAGE", "DESCRIPTION_USAGE", "geometry"], 
     [3, "FB", "Forêt", square_wkt(LON + 0.001, LAT + 0.001)]])
 
 
+def _line(dlat):
+    return f"LINESTRING ({LON - 0.001} {LAT + dlat},{LON + 0.001} {LAT + dlat})"
+
+
+WALKS = city_csv(["ID", "DESCRIPTION", "GEOMETRIE"], [
+    [1, "Trottoir", _line(0.0002)], [2, "Escalier public", _line(0.0003)], [3, "Sentier", _line(0.0004)],
+    [4, "Allée sentier de parc", _line(-0.0002)], [5, "Allée lien piétonnier", _line(-0.0003)],
+    [6, "Passerelle", _line(-0.0004)], [7, "Quai", _line(-0.0006)]])
+RAIL = json.dumps({"type": "FeatureCollection", "features": [
+    {"type": "Feature", "properties": {"OBJECTID": 1},
+     "geometry": {"type": "LineString", "coordinates": [[LON - 0.001, LAT - 0.0008], [LON + 0.001, LAT - 0.0008]]}},
+    {"type": "Feature", "properties": {"OBJECTID": 2},   # far away, cut off with the box
+     "geometry": {"type": "LineString", "coordinates": [[LON + 0.2, LAT], [LON + 0.21, LAT]]}}]}).encode()
+
+
 def test_ground_from_the_citys_files():
-    net = FakeNet({quebec.CITY: _city(roads=ROADS, water=WATER, land_use=LAND)})
+    net = FakeNet({quebec.CITY: _city(roads=ROADS, water=WATER, land_use=LAND, walkways=WALKS, rail=RAIL)})
     pieces = QC.fetch_ground(net, LAT, LON, 200, F)
-    assert set(pieces) == {"road", "sidewalk", "water", "green"}
+    assert set(pieces) == {"road", "sidewalk", "water", "green", "rail"}
     long = 0.002 * F.kx                                              # each line runs 0.002° east-west
     widths = sorted(round(p.area / long) for p in pieces["road"])
     assert widths == [9, 15]                                         # 4.5 m and an artery's 7.5 m half widths
-    assert len(pieces["sidewalk"]) == 1 and len(pieces["green"]) == 2   # no bike path, no houses
+    assert len(pieces["green"]) == 2                                 # no houses
+    # the off-street walk from the roads file, then sidewalks, stairs, trails, park paths, links and a footbridge
+    assert len(pieces["sidewalk"]) == 1 + 6                          # no bike path, no quay
+    assert [round(p.area / long, 1) for p in pieces["rail"]] == [3.5]   # one track, 3.5 m wide
+
+
+def test_paths_and_rail_are_only_read_when_asked_for():
+    net = FakeNet({quebec.CITY: _city(rail=RAIL)})
+    assert set(QC.fetch_ground(net, LAT, LON, 200, F, kinds=["rail"])) == {"rail"}
 
 
 def test_only_the_kinds_asked_for_are_read():
@@ -134,6 +158,17 @@ def test_trees_take_the_lidar_height_else_one_from_the_trunk():
     assert tops["tree:quebec_city:2"] == pytest.approx(top_of(12.8))   # 4 + 0.22 × 40 cm
 
 
+def test_lot_lines_are_the_land_use_units():
+    net = FakeNet({quebec.CITY: _city(land_use=LAND)})
+    found = QC.fetch_parcels(net, LAT, LON, 200)
+    assert sorted(f["properties"]["NO_SEQUENCE"] for f in found) == ["1", "2", "3"]   # every use, not only green
+    lots = QC.build_parcels(found, F, FlatTerrain(), 200)
+    assert sorted(e["id"] for e in lots) == ["quebec_city:parcel:1", "quebec_city:parcel:2", "quebec_city:parcel:3"]
+    names = {e["id"]: e["name"] for e in lots}
+    assert names["quebec_city:parcel:2"] == "Résidentiel faible densité"
+    assert all(ln["kind"] == "parcel" for e in lots for ln in e["lines"])
+
+
 def test_lidar_for_a_site_follows_the_province():
     assert assemble.lidar_source("quebec_city", LAT, LON) is quebec_lidar
     assert assemble.lidar_source("toronto", 43.65, -79.38) is ontario_lidar
@@ -146,7 +181,8 @@ def test_assemble_quebec_city_end_to_end(tmp_path, monkeypatch):
     boundary = city_csv(["ID", "NOM", "GEOMETRIE"], [[1, "La Cité-Limoilou", square_wkt(LON, LAT, 0.02)]])
     trees = city_csv(["ID", "NOM_FRANCAIS", "DIAMETRE", "LATITUDE", "LONGITUDE"], [[7, "orme", 30, LAT + 0.0003, LON]])
     net = FakeNet({
-        quebec.CITY: _city(boundary=boundary, roads=ROADS, water=WATER, land_use=LAND, trees=trees),
+        quebec.CITY: _city(boundary=boundary, roads=ROADS, water=WATER, land_use=LAND, trees=trees, walkways=WALKS,
+                           rail=RAIL),
         quebec.PROVINCE: router({"wfs": json.dumps({"features": [_outline(1, 0, 0, 8)]}).encode(),
                                  "Imagerie_Continue": jpeg()}),
     })
@@ -157,9 +193,9 @@ def test_assemble_quebec_city_end_to_end(tmp_path, monkeypatch):
     assert doc["region"] == "quebec_city" and doc["survey"]["epsg"] == "EPSG:2949"
     assert {s["key"] for s in doc["sources"]} == {"quebec", "quebec_city"}
     kinds = {e["kind"] for e in doc["elements"]}
-    assert {"building", "tree", "road", "sidewalk", "water", "green"} <= kinds
+    assert {"building", "tree", "road", "sidewalk", "water", "green", "parcel"} <= kinds
     texts = [n["text"] for n in doc["notes"]]
-    assert QC.buildings_label in texts and QC.parcels_missing in texts
+    assert QC.buildings_label in texts and QC.parcels_note in texts
     assert "Aerial photo: Gouvernement du Québec, 2025." in texts
     assert doc["photo"]["source"] == "quebec" and (tmp_path / "photo.jpg").exists()
     building = next(e for e in doc["elements"] if e["id"] == "quebec:building:bati1")
