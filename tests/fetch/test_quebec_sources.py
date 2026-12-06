@@ -132,6 +132,9 @@ ADDRESSES = city_csv(["ID", "NO_CIVIQUE", "NOM_VOIE", "RECHERCHE", "LATITUDE", "
 @pytest.mark.parametrize("text, quebec_", [
     ("1 rue des Carrières, Québec", True), ("1 rue des Carrieres QC", True), ("1 rue des Carrières G1R 4P5", True),
     ("320 Bay St, Toronto", False), ("100 Queen St W", False),
+    # a street named for Quebec is not the locality
+    ("100 Quebec Avenue, Toronto, ON", False), ("100 Quebec Ave", False), ("100 Quebec Ave Toronto", False),
+    ("1 rue de Québec, Québec", True), ("1 rue de Québec G1R 2B5", True),
 ])
 def test_an_address_naming_quebec_is_searched_in_quebec(text, quebec_):
     assert quebec.is_quebec(text) is quebec_

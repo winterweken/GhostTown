@@ -224,9 +224,22 @@ def _plain(text):
     return " ".join(re.sub(r"[^A-Z0-9 '\-]", " ", s).split())
 
 
+def _locality(text):
+    """The part of an address after the street: what follows the first comma, else the locality words and
+    postcode at its end ('1 rue des Carrieres QC G1R 4P5' gives 'QC G1R 4P5')."""
+    head, comma, tail = (text or "").partition(",")
+    if comma:
+        return _plain(tail)
+    tokens, end = _plain(head).split(), []
+    while len(tokens) > 2 and (tokens[-1] in LOCALITY or _POSTCODE.fullmatch(tokens[-1])):
+        end.insert(0, tokens.pop())
+    return " ".join(end)
+
+
 def is_quebec(text):
-    """True when an address names Quebec (Québec, QC) or has a Quebec City postcode (G...)."""
-    return bool(_QUEBEC.search(_plain(text)))
+    """True when an address's locality names Quebec (Québec, QC) or it has a Quebec City postcode (G...). A
+    street named for Quebec does not count: '100 Quebec Avenue, Toronto' is a Toronto address."""
+    return bool(_QUEBEC.search(_locality(text)))
 
 
 def normalise(text):
