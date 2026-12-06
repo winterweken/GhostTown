@@ -31,7 +31,7 @@ Ghost Town is a free, open-source extension for Blender 5.2 and later. It is at 
 | **City of Toronto** | City 3D Massing model, newest edition: stepped parts with measured heights | NRCan elevation, 2 m grid | Roads, sidewalks, parking, rail, water, parks, trees, parcels, aerial photo | Yes |
 | **City of Windsor** | Municipal building outlines with measured top and ground heights | NRCan elevation, 2 m grid | Roads, Detroit River & water bodies, parks, sidewalks, trees, parcels, aerial photo | Type coordinates |
 | **Mississauga, Markham, Hamilton** | Municipal building footprints with guessed heights (Mississauga) or OpenStreetMap | NRCan elevation | Roads, municipal parcels, aerial photo; in Mississauga and Hamilton also water bodies (Lake Ontario) and parks | Type coordinates |
-| **Ville de Québec** | The province's building outlines with heights measured from its LiDAR | NRCan elevation, 2 m grid | Roads, sidewalks, water (St. Lawrence, rivers), parks and woods, trees, aerial photo; no lot lines (Quebec publishes none) | Yes |
+| **Ville de Québec** | The province's building outlines with heights measured from its LiDAR | NRCan elevation, 2 m grid | Roads, sidewalks, footpaths and public stairs, rail, water (St. Lawrence, rivers), parks and woods, trees, aerial photo; no lot lines (Quebec publishes none) | Yes |
 | **Elsewhere in Canada** | OpenStreetMap | NRCan elevation where available | Plain ground only | Not yet (type coordinates) |
 | **Rest of the world** | OpenStreetMap | Flat | Plain ground only | Not yet (type coordinates) |
 
@@ -137,7 +137,7 @@ executable first. Install the zip as above.
 6. Press **Build Context**. A 300 m site takes about 10 seconds and a 1000 m site about 20. With **LiDAR
    roofs** ticked a build takes a few minutes more, because the province's server is slow to send the LiDAR
    (a 300 m site in Hamilton took about 4 minutes). In Quebec City the building heights always come from the
-   province's LiDAR: the first build there downloads the City's files (about 190 MB, kept for 30 days) and the
+   province's LiDAR: the first build there downloads the City's files (about 255 MB, kept for 30 days) and the
    LiDAR under the site, and took about 3 minutes for 300 m around the Château Frontenac; with the City's files
    already downloaded, 300 m at Université Laval took about 40 seconds. Cancel or Esc stops it, and Ctrl+Z removes a finished build in one step.
 
@@ -298,7 +298,7 @@ you used. The panel lists them after every build.
 | City of Mississauga open data | Building footprints, roads, water bodies (Lake Ontario, creeks), parks, tax and property parcels | Contains information licensed under the Open Government Licence – City of Mississauga |
 | City of Markham open data | Roads, property assessment parcels | Contains information licensed under the Open Government Licence – City of Markham |
 | City of Hamilton open data | Roads, water bodies (Hamilton Harbour, Lake Ontario), parks, assessment parcels | Contains information licensed under the Open Government Licence – City of Hamilton |
-| Ville de Québec (Données Québec) | Roads, sidewalks, water, parks and woods (land use), trees, addresses, city boundary | Contains data from the Ville de Québec, CC BY 4.0 |
+| Ville de Québec (Données Québec) | Roads, sidewalks, footpaths and public stairs, rail, water, parks and woods (land use), trees, addresses, city boundary | Contains data from the Ville de Québec, CC BY 4.0 |
 | Gouvernement du Québec (Données Québec) | Building outlines (Référentiel québécois sur les bâtiments), LiDAR canopy height model (building and tree heights, roofs), 2025 aerial photo | Contains data from the Gouvernement du Québec, CC BY 4.0 |
 | Natural Resources Canada (HRDEM) | Terrain | Contains information licensed under the Open Government Licence – Canada |
 | Geospatial Ontario | Ontario Imagery aerial orthophotography, LiDAR DTM/DSM | Contains information licensed under the Open Government Licence – Ontario |

@@ -99,14 +99,37 @@ LAND = city_csv(["NO_SEQUENCE", "CODE_USAGE", "DESCRIPTION_USAGE", "geometry"], 
     [3, "FB", "Forêt", square_wkt(LON + 0.001, LAT + 0.001)]])
 
 
+def _line(dlat):
+    return f"LINESTRING ({LON - 0.001} {LAT + dlat},{LON + 0.001} {LAT + dlat})"
+
+
+WALKS = city_csv(["ID", "DESCRIPTION", "GEOMETRIE"], [
+    [1, "Trottoir", _line(0.0002)], [2, "Escalier public", _line(0.0003)], [3, "Sentier", _line(0.0004)],
+    [4, "Allée sentier de parc", _line(-0.0002)], [5, "Allée lien piétonnier", _line(-0.0003)],
+    [6, "Passerelle", _line(-0.0004)], [7, "Quai", _line(-0.0006)]])
+RAIL = json.dumps({"type": "FeatureCollection", "features": [
+    {"type": "Feature", "properties": {"OBJECTID": 1},
+     "geometry": {"type": "LineString", "coordinates": [[LON - 0.001, LAT - 0.0008], [LON + 0.001, LAT - 0.0008]]}},
+    {"type": "Feature", "properties": {"OBJECTID": 2},   # far away, cut off with the box
+     "geometry": {"type": "LineString", "coordinates": [[LON + 0.2, LAT], [LON + 0.21, LAT]]}}]}).encode()
+
+
 def test_ground_from_the_citys_files():
-    net = FakeNet({quebec.CITY: _city(roads=ROADS, water=WATER, land_use=LAND)})
+    net = FakeNet({quebec.CITY: _city(roads=ROADS, water=WATER, land_use=LAND, walkways=WALKS, rail=RAIL)})
     pieces = QC.fetch_ground(net, LAT, LON, 200, F)
-    assert set(pieces) == {"road", "sidewalk", "water", "green"}
+    assert set(pieces) == {"road", "sidewalk", "water", "green", "rail"}
     long = 0.002 * F.kx                                              # each line runs 0.002° east-west
     widths = sorted(round(p.area / long) for p in pieces["road"])
     assert widths == [9, 15]                                         # 4.5 m and an artery's 7.5 m half widths
-    assert len(pieces["sidewalk"]) == 1 and len(pieces["green"]) == 2   # no bike path, no houses
+    assert len(pieces["green"]) == 2                                 # no houses
+    # the off-street walk from the roads file, then sidewalks, stairs, trails, park paths, links and a footbridge
+    assert len(pieces["sidewalk"]) == 1 + 6                          # no bike path, no quay
+    assert [round(p.area / long, 1) for p in pieces["rail"]] == [3.5]   # one track, 3.5 m wide
+
+
+def test_paths_and_rail_are_only_read_when_asked_for():
+    net = FakeNet({quebec.CITY: _city(rail=RAIL)})
+    assert set(QC.fetch_ground(net, LAT, LON, 200, F, kinds=["rail"])) == {"rail"}
 
 
 def test_only_the_kinds_asked_for_are_read():
@@ -146,7 +169,8 @@ def test_assemble_quebec_city_end_to_end(tmp_path, monkeypatch):
     boundary = city_csv(["ID", "NOM", "GEOMETRIE"], [[1, "La Cité-Limoilou", square_wkt(LON, LAT, 0.02)]])
     trees = city_csv(["ID", "NOM_FRANCAIS", "DIAMETRE", "LATITUDE", "LONGITUDE"], [[7, "orme", 30, LAT + 0.0003, LON]])
     net = FakeNet({
-        quebec.CITY: _city(boundary=boundary, roads=ROADS, water=WATER, land_use=LAND, trees=trees),
+        quebec.CITY: _city(boundary=boundary, roads=ROADS, water=WATER, land_use=LAND, trees=trees, walkways=WALKS,
+                           rail=RAIL),
         quebec.PROVINCE: router({"wfs": json.dumps({"features": [_outline(1, 0, 0, 8)]}).encode(),
                                  "Imagerie_Continue": jpeg()}),
     })

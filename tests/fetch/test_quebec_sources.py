@@ -154,3 +154,19 @@ def test_buildings_from_a_server_that_ignores_paging_stop_and_say_so(monkeypatch
     same = json.dumps({"type": "FeatureCollection", "features": [_feature(1), _feature(2)]}).encode()
     with pytest.raises(SourceError, match="same page"):
         quebec.buildings(FakeNet({quebec.PROVINCE: lambda url, data: same}), F, 300)
+
+
+def test_a_city_geojson_file_is_cut_to_the_site():
+    body = json.dumps({"type": "FeatureCollection", "features": [
+        {"type": "Feature", "properties": {"OBJECTID": 1}, "geometry": {"type": "LineString",
+                                                                         "coordinates": [[LON, LAT], [LON + 1e-3, LAT]]}},
+        {"type": "Feature", "properties": {"OBJECTID": 2}, "geometry": {"type": "LineString",
+                                                                         "coordinates": [[LON + 1, LAT], [LON + 1.1, LAT]]}},
+        {"type": "Feature", "properties": {"OBJECTID": 3}, "geometry": None}]}).encode()
+    found = quebec.city_geojson(_files({"rail": body}), "rail", F, 300)
+    assert [f["properties"]["OBJECTID"] for f in found] == [1]
+
+
+def test_a_city_geojson_file_that_isnt_says_so():
+    with pytest.raises(SourceError, match="rail"):
+        quebec.city_geojson(_files({"rail": b"<html>maintenance</html>"}), "rail", F, 300)

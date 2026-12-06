@@ -12,7 +12,7 @@ from . import buildings, parcels, trees
 from .frame import Frame
 from .geom import feature_geometry, polygons, to_local
 from .net import SourceError
-from .sources import arcgis, ortho, quebec, quebec_lidar
+from .sources import arcgis, ortho, quebec, quebec_lidar, toronto
 
 
 class MunicipalProvider:
@@ -311,6 +311,10 @@ ROAD_WIDTH_M = 4.5                   # half widths, as the Ontario cities' buffe
 ROAD_TYPES = ("Tronçon", "Autre (rue privée)")
 WALK_TYPES = ("Trottoir hors rue", "Lien piétonnier", "Lien piétonnier (privé)", "Rampe")
 WALK_WIDTH_M = 1.5
+# The City's pedestrian network, as half widths: street sidewalks, public stairs (draped, without steps), trails,
+# park paths, links between streets and footbridges (draped like the other bridges)
+PATH_WIDTHS_M = {"Trottoir": 0.9, "Escalier public": 1.0, "Sentier": 0.75, "Allée sentier de parc": 1.0,
+                 "Allée lien piétonnier": 1.0, "Passerelle": 1.25}
 GREEN_CODES = ("PEV", "FB")          # land use: parcs et espaces verts, forêt
 ROOF_PERCENTILE = 90                 # a flat top at this share of the LiDAR heights inside the outline
 ROOF_INSET_M = 0.7                   # sampled this far inside the outline, clear of the eaves and the street
@@ -329,7 +333,7 @@ class QuebecCityProvider(MunicipalProvider):
     def __init__(self):
         super().__init__(id=quebec.CITY, name="Ville de Québec", box=(46.70, 47.00, -71.56, -71.10),
                          buildings_spec={"wfs": quebec.BUILDING_LAYER})
-        self.ground_specs = {"road": True, "sidewalk": True, "water": True, "green": True}
+        self.ground_specs = {"road": True, "sidewalk": True, "rail": True, "water": True, "green": True}
         self.trees_specs = [{"file": "trees"}]
         self.photo_spec = {"source_key": quebec.PROVINCE}
 
@@ -401,6 +405,13 @@ class QuebecCityProvider(MunicipalProvider):
                     add("road", f, ROAD_WIDTHS_M.get(p["CLASSIFICATION_ROUTIERE"], ROAD_WIDTH_M))
                 elif p["TYPE"] in WALK_TYPES and "sidewalk" in want:
                     add("sidewalk", f, WALK_WIDTH_M)
+        if "sidewalk" in want:
+            for f in quebec.city_features(net, "walkways", ["DESCRIPTION"], frame, radius_m,
+                                          keep=lambda r: r["DESCRIPTION"] in PATH_WIDTHS_M):
+                add("sidewalk", f, PATH_WIDTHS_M[f["properties"]["DESCRIPTION"]])
+        if "rail" in want:
+            for f in quebec.city_geojson(net, "rail", frame, radius_m):
+                add("rail", f, toronto.RAIL_HALF_WIDTH_M)
         if "water" in want:
             for f in quebec.city_features(net, "water", ["ID"], frame, radius_m):
                 add("water", f)
