@@ -95,15 +95,19 @@ def boundary(net):
     return shapely.union_all([shapely.make_valid(s) for s in shapes])
 
 
-def trees(net, frame, reach_m):
-    """The City's inventoried trees around the site as point features, trunk diameter (cm) in DIAMETRE."""
-    lon0, lat0, lon1, lat1 = lonlat_box(frame, reach_m)
+def trees(net, frame, radius_m):
+    """The City's inventoried trees inside the site circle as point features, trunk diameter (cm) in DIAMETRE."""
+    lon0, lat0, lon1, lat1 = lonlat_box(frame, radius_m)
 
     def near(row):
         try:
-            return lat0 <= float(row["LATITUDE"]) <= lat1 and lon0 <= float(row["LONGITUDE"]) <= lon1
+            lat, lon = float(row["LATITUDE"]), float(row["LONGITUDE"])
         except (TypeError, ValueError):
             return False
+        if not (lat0 <= lat <= lat1 and lon0 <= lon <= lon1):
+            return False
+        x, y = frame.to_local(lon, lat)
+        return math.hypot(x, y) <= radius_m
 
     found = []
     for row in city_rows(net, "trees", ["ID", "DIAMETRE", "LATITUDE", "LONGITUDE"], near):

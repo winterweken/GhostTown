@@ -44,9 +44,10 @@ def test_a_file_without_its_columns_is_refused():
         quebec.city_features(_files({"roads": b"<html>maintenance</html>"}), "roads", ["TYPE"], F, 200)
 
 
-def test_trees_are_points_near_the_site_with_their_diameter():
+def test_trees_are_points_inside_the_circle_with_their_diameter():
     body = city_csv(["ID", "NOM_FRANCAIS", "DIAMETRE", "LATITUDE", "LONGITUDE"], [
-        [7, "érable argenté", 55, LAT + 0.0005, LON], [8, "orme", 30, LAT + 0.1, LON], [9, "?", "", "", ""]])
+        [7, "érable argenté", 55, LAT + 0.0005, LON], [8, "orme", 30, LAT + 0.1, LON], [9, "?", "", "", ""],
+        [10, "tilleul", 20, LAT + 0.0016, LON + 0.0023]])   # in the box's corner, 250 m out: outside the circle
     found = quebec.trees(_files({"trees": body}), F, 200)
     assert len(found) == 1 and found[0]["properties"]["DIAMETRE"] == "55"
     assert found[0]["geometry"] == {"type": "Point", "coordinates": [LON, LAT + 0.0005]}

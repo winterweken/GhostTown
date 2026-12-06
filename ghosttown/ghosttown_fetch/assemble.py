@@ -17,15 +17,15 @@ import numpy as np
 import shapely
 from shapely.geometry import Point
 
-from . import (BUILDING_KINDS, applications, buildings, construction, contours, fitted_roofs, ground, lidar_roofs,
+from . import (BUILDING_KINDS, SOURCE_NAMES, applications, buildings, construction, contours, fitted_roofs, ground, lidar_roofs,
                parcels, providers, region, survey, trees)
 from . import context as ctx
 from . import terrain as terrain_mod
 from .frame import Frame
 from .geom import to_local
 from .net import SourceError
-from .sources import (ontario_lidar, osm, toronto, toronto_applications, toronto_massing, toronto_permits,
-                      toronto_photo)
+from .sources import (ontario_lidar, osm, quebec_lidar, toronto, toronto_applications, toronto_massing,
+                      toronto_permits, toronto_photo)
 
 KIND_LAYERS = {"road": "roads", "sidewalk": "sidewalks", "parking": "parking", "rail": "rail",
                "green": "green", "water": "water"}
@@ -100,6 +100,18 @@ FITTED_STAGE = "Fitted roofs"
 FITTED_KEPT = "Flat and LiDAR roofs are still available."
 
 
+def lidar_source(region, lat, lon):
+    """The LiDAR for a site: Quebec's in Quebec City, else Ontario's where its services reach (they overlap
+    western Quebec, where they have nothing), else Quebec's; None outside both."""
+    if region == "quebec_city":
+        return quebec_lidar
+    if ontario_lidar.covers(lat, lon):
+        return ontario_lidar
+    if quebec_lidar.covers(lat, lon):
+        return quebec_lidar
+    return None
+
+
 def _lidar(doc, net, frame, radius, out_dir, progress):
     """LiDAR roofs for the site's buildings outside the City's 3D Massing model, written beside the context
     as lidar_roofs.npz, with a `lidar` block saying so; otherwise a note says why there are none."""
@@ -109,20 +121,21 @@ def _lidar(doc, net, frame, radius, out_dir, progress):
     if not outlines:
         ctx.note(doc, "info", "lidar", CITY_MODEL_ONLY)
         return
-    if not ontario_lidar.covers(frame.lat0, frame.lon0):
-        ctx.note(doc, "info", "lidar", f"LiDAR roofs are available in Ontario only. {FLAT_ROOFS}")
+    source = lidar_source(doc["region"], frame.lat0, frame.lon0)
+    if source is None:
+        ctx.note(doc, "info", "lidar", f"LiDAR roofs are available in Ontario and Quebec only. {FLAT_ROOFS}")
         return
     progress(LIDAR_STAGE, 77)
-    cell = ontario_lidar.cell_for(radius)
+    cell = source.cell_for(radius)
     reach = radius + toronto.WHOLE_MARGIN_M
     xy = np.array([p for ring in outlines for p in ring], dtype=float)
     bounds = [max(xy[:, 0].min() - 2 * cell, -reach), max(xy[:, 1].min() - 2 * cell, -reach),
               min(xy[:, 0].max() + 2 * cell, reach), min(xy[:, 1].max() + 2 * cell, reach)]
     try:
-        heights = ontario_lidar.fetch(net, frame, bounds, cell)
+        heights = source.fetch(net, frame, bounds, cell)
         if lidar_roofs.coverage(heights, doc["elements"]) < lidar_roofs.MIN_COVERAGE:
-            raise ontario_lidar.NoLidar(ontario_lidar.NONE_HERE)
-    except ontario_lidar.NoLidar as e:
+            raise source.NoLidar(source.NONE_HERE)
+    except source.NoLidar as e:
         ctx.note(doc, "info", "lidar", f"{e} {FLAT_ROOFS}")
         return
     except SourceError as e:
@@ -143,10 +156,11 @@ def _lidar(doc, net, frame, radius, out_dir, progress):
     except OSError as e:
         ctx.note(doc, "warn", "lidar", f"The LiDAR roofs couldn't be saved ({e}). {FLAT_ROOFS}")
         return
-    doc["lidar"] = {"file": lidar_roofs.FILE, "cell_m": cell, "year": None, "source": "ontario",
+    key = source.SOURCE if source is quebec_lidar else "ontario"
+    doc["lidar"] = {"file": lidar_roofs.FILE, "cell_m": cell, "year": None, "source": key,
                     "buildings": counts["buildings"], "triangles": counts["triangles"], "kinds": list(BUILDING_KINDS)}
-    ctx.add_source(doc, "ontario")
-    text = f"LiDAR roofs: Geospatial Ontario, {counts['buildings']} buildings, {counts['triangles']:,} triangles."
+    ctx.add_source(doc, key)
+    text = f"LiDAR roofs: {SOURCE_NAMES[key]}, {counts['buildings']} buildings, {counts['triangles']:,} triangles."
     if counts["newer"] == 1:
         text += " 1 building part is newer than the LiDAR survey and keeps a flat top."
     elif counts["newer"]:
@@ -381,13 +395,19 @@ def assemble(request, net, *, progress=None, now=None):
     elif where in providers.PROVIDERS:
         prov = providers.provider_by_id(where)
         source_key = prov.source_key
+
+        def said():
+            for level, code, text in prov.notes():
+                ctx.note(doc, level, code, text)
+
         if "buildings" in layers and prov.buildings_spec:
-            found = attempt(f"{prov.name} buildings", 25, f"{source_key}_buildings", source_key,
+            found = attempt(f"{prov.name} buildings", 25, f"{source_key}_buildings", prov.buildings_source or source_key,
                             lambda: prov.fetch_buildings(net, lat, lon, radius))
+            said()
             if found:
                 doc["elements"].extend(built(f"{source_key}_buildings", f"{prov.name} buildings",
                                              lambda: prov.build_buildings(found, frame, terrain, radius)))
-                ctx.note(doc, "info", f"{source_key}_buildings", f"Buildings: {prov.name}.")
+                ctx.note(doc, "info", f"{source_key}_buildings", prov.buildings_label or f"Buildings: {prov.name}.")
             elif "buildings" in layers:
                 endpoint = request.get("overpass_url") or osm.ENDPOINT
                 osm_found = attempt("OpenStreetMap", 25, "osm", "osm",
@@ -421,6 +441,8 @@ def assemble(request, net, *, progress=None, now=None):
                 doc["elements"].extend(built(f"{source_key}_trees", f"{prov.name} trees",
                                              lambda: prov.build_trees(found, frame, terrain)))
 
+        if "parcels" in layers and prov.parcels_missing:
+            ctx.note(doc, "info", f"{source_key}_parcels", prov.parcels_missing)
         if "parcels" in layers and prov.parcels_spec:
             found = attempt(f"{prov.name} parcels", 65, f"{source_key}_parcels", source_key,
                             lambda: prov.fetch_parcels(net, lat, lon, radius))
@@ -472,7 +494,7 @@ def assemble(request, net, *, progress=None, now=None):
                     source_key = photo_doc.get("source", prov.source_key)
                     ctx.add_source(doc, source_key)
                     year = photo_doc.get("year")
-                    source_name = prov.name if source_key == prov.source_key else "Geospatial Ontario"
+                    source_name = prov.name if source_key == prov.source_key else SOURCE_NAMES[source_key]
                     ctx.note(doc, "info", code, f"Aerial photo: {source_name}{', ' + str(year) if year else ''}.")
 
     if "lidar" in layers:
