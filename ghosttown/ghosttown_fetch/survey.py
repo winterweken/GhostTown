@@ -1,8 +1,8 @@
 """Survey grid coordinates of the site origin, for Revit's survey point. Standard library only.
 
 The model stays at a local origin; this only says where that origin is on a survey grid. Toronto
-uses the City's grid, NAD83(CSRS) / MTM zone 10 (EPSG:2952); everywhere else gets the site's UTM
-zone on WGS 84. Latitude and longitude are used as given: NAD83(CSRS) and WGS 84 differ by 1-2 m in
+uses the City's grid, NAD83(CSRS) / MTM zone 10 (EPSG:2952), and Quebec City the province's,
+NAD83(CSRS) / MTM zone 7 (EPSG:2949); everywhere else gets the site's UTM zone on WGS 84. Latitude and longitude are used as given: NAD83(CSRS) and WGS 84 differ by 1-2 m in
 Canada today, so this lines up context, not a legal survey.
 
 Transverse Mercator by Krüger's series to sixth order in n (Karney 2011), which agrees with PROJ to
@@ -17,6 +17,8 @@ WGS84 = (6378137.0, 1 / 298.257223563)
 Grid = namedtuple("Grid", "epsg name lon0 k0 false_easting false_northing ellipsoid")
 
 MTM10 = Grid(2952, "NAD83(CSRS) / MTM zone 10", -79.5, 0.9999, 304800.0, 0.0, GRS80)
+MTM7 = Grid(2949, "NAD83(CSRS) / MTM zone 7", -70.5, 0.9999, 304800.0, 0.0, GRS80)
+REGION_GRIDS = {"toronto": MTM10, "quebec_city": MTM7}
 
 
 def utm(lat, lon):
@@ -32,7 +34,7 @@ def utm(lat, lon):
 
 
 def grid_for(region, lat, lon):
-    return MTM10 if region == "toronto" else utm(lat, lon)
+    return REGION_GRIDS.get(region) or utm(lat, lon)
 
 
 def _alphas(n):

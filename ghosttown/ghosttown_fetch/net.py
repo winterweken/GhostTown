@@ -85,11 +85,15 @@ class Net:
             max_age_days=None):
         """The answer's bytes. keep=False is for one-off downloads, like the City's 81 MB massing model,
         that skip the response cache because their caller keeps its own copy, and for answers that go
-        stale, like signed links. `headers` are sent but never part of the cache key. `key` replaces the
+        stale, like signed links. `headers` are sent but never part of the cache key, except a Range header, whose part (answered
+        206) is stored under its own key. `key` replaces the
         URL as the cache key, for answers whose URL changes (signed links). `max_age_days`, when given, is
         how old a stored answer may be instead of the cache's 30 days."""
         if key is None:
             key = url if data is None else url + "\n" + data.decode("utf-8", "replace")
+            ranged = [v for k, v in (headers or {}).items() if k.lower() == "range"]
+            if ranged:   # each part of a file is its own answer
+                key += "\nRange: " + ranged[0]
         if keep and not self.fresh:
             body = self.cache.read(source, key, max_age_days)
             if body is not None and _still_good(body, check):
@@ -108,7 +112,12 @@ class Net:
             except (OSError, http.client.HTTPException) as e:
                 problem, status, answer = f"{name} couldn't be reached ({e})", None, None
                 continue
-            if status == 200:
+            ranged = any(k.lower() == "range" for k in send)
+            if status == 200 and ranged:
+                # A server that ignores Range sends the whole file; taking it as the part asked for would be wrong.
+                problem, answer = f"{name} sent the whole file instead of the part asked for", body[:ERROR_BODY_BYTES]
+                break
+            if status == 200 or (status == 206 and ranged):
                 if check is not None:
                     try:
                         check(body)

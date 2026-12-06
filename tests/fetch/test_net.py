@@ -248,3 +248,24 @@ def test_an_answer_older_than_its_age_is_fetched_again(tmp_path):
     assert net.get(URL, source="toronto") == b"old"                  # 30 days for a caller that doesn't say
     assert net.get(URL, source="toronto", max_age_days=1) == b"new"
     assert len(t.calls) == 2
+
+
+def test_a_range_request_takes_206_and_is_cached_under_its_own_range(tmp_path):
+    t = Transport((206, b"rows 1-2"), (206, b"rows 3-4"))
+    net = Net(str(tmp_path), transport=t)
+    assert net.get(URL, source="quebec", headers={"Range": "bytes=0-9"}) == b"rows 1-2"
+    assert net.get(URL, source="quebec", headers={"Range": "bytes=10-19"}) == b"rows 3-4"
+    assert net.get(URL, source="quebec", headers={"Range": "bytes=0-9"}) == b"rows 1-2"
+    assert len(t.calls) == 2
+
+
+def test_206_without_a_range_request_is_not_an_answer(tmp_path):
+    net = Net(str(tmp_path), transport=Transport((206, b"part")))
+    with pytest.raises(SourceError):
+        net.get(URL, source="osm")
+
+
+def test_a_range_ignored_by_the_server_is_not_taken_as_the_part(tmp_path):
+    net = Net(str(tmp_path), transport=Transport((200, b"the whole file")))
+    with pytest.raises(SourceError, match="whole file"):
+        net.get(URL, source="quebec", headers={"Range": "bytes=0-9"})
