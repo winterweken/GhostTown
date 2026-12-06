@@ -31,7 +31,7 @@ Ghost Town is a free, open-source extension for Blender 5.2 and later. It is at 
 | **City of Toronto** | City 3D Massing model, newest edition: stepped parts with measured heights | NRCan elevation, 2 m grid | Roads, sidewalks, parking, rail, water, parks, trees, parcels, aerial photo | Yes |
 | **City of Windsor** | Municipal building outlines with measured top and ground heights | NRCan elevation, 2 m grid | Roads, Detroit River & water bodies, parks, sidewalks, trees, parcels, aerial photo | Type coordinates |
 | **Mississauga, Markham, Hamilton** | Municipal building footprints with guessed heights (Mississauga) or OpenStreetMap | NRCan elevation | Roads, municipal parcels, aerial photo; in Mississauga and Hamilton also water bodies (Lake Ontario) and parks | Type coordinates |
-| **Ville de Québec** | The province's building outlines with heights measured from its LiDAR | NRCan elevation, 2 m grid | Roads, sidewalks, footpaths and public stairs, rail, water (St. Lawrence, rivers), parks and woods, trees, aerial photo; no lot lines (Quebec publishes none) | Yes |
+| **Ville de Québec** | The province's building outlines with heights measured from its LiDAR | NRCan elevation, 2 m grid | Roads, sidewalks, footpaths and public stairs, rail, water (St. Lawrence, rivers), parks and woods, trees, lot lines (the City's land-use units), aerial photo | Yes |
 | **Elsewhere in Canada** | OpenStreetMap | NRCan elevation where available | Plain ground only | Not yet (type coordinates) |
 | **Rest of the world** | OpenStreetMap | Flat | Plain ground only | Not yet (type coordinates) |
 
@@ -58,7 +58,9 @@ Each build makes one collection, `Context · <site>`:
 - **Trees:** a trunk and a low-poly crown each, merged into one object. Toronto's are sized from the City's tree
   heights; Windsor's data has no heights, so its trees are all one size. Quebec City's are as tall as the
   province's LiDAR measures over each one, or sized from the trunk's diameter where it does not.
-- **Parcels:** lot lines draped 15 cm above the ground.
+- **Parcels:** lot lines draped 15 cm above the ground. Quebec City publishes no cadastre, so its lot lines are the
+  outlines of the City's land-use inventory, one unit per property: they follow the lots, but neighbouring lots with
+  one owner and one use can come as one.
 - **Aerial photo** (Toronto, Windsor, Mississauga, Markham, Hamilton and Quebec City): the newest aerial orthophoto
   of the site, the City's in Toronto and Windsor, Ontario's in Mississauga, Markham and Hamilton, and the Gouvernement
   du Québec's 2025 20 cm photo in Quebec City, kept inside the .blend file, for the ground and low roofs. See
@@ -298,7 +300,7 @@ you used. The panel lists them after every build.
 | City of Mississauga open data | Building footprints, roads, water bodies (Lake Ontario, creeks), parks, tax and property parcels | Contains information licensed under the Open Government Licence – City of Mississauga |
 | City of Markham open data | Roads, property assessment parcels | Contains information licensed under the Open Government Licence – City of Markham |
 | City of Hamilton open data | Roads, water bodies (Hamilton Harbour, Lake Ontario), parks, assessment parcels | Contains information licensed under the Open Government Licence – City of Hamilton |
-| Ville de Québec (Données Québec) | Roads, sidewalks, footpaths and public stairs, rail, water, parks and woods (land use), trees, addresses, city boundary | Contains data from the Ville de Québec, CC BY 4.0 |
+| Ville de Québec (Données Québec) | Roads, sidewalks, footpaths and public stairs, rail, water, parks and woods and lot lines (land use), trees, addresses, city boundary | Contains data from the Ville de Québec, CC BY 4.0 |
 | Gouvernement du Québec (Données Québec) | Building outlines (Référentiel québécois sur les bâtiments), LiDAR canopy height model (building and tree heights, roofs), 2025 aerial photo | Contains data from the Gouvernement du Québec, CC BY 4.0 |
 | Natural Resources Canada (HRDEM) | Terrain | Contains information licensed under the Open Government Licence – Canada |
 | Geospatial Ontario | Ontario Imagery aerial orthophotography, LiDAR DTM/DSM | Contains information licensed under the Open Government Licence – Ontario |
@@ -355,7 +357,7 @@ or Mapillary.
 - Outside Toronto, Windsor, Mississauga, Markham, Hamilton and Quebec City there are no roads, trees or parcels
   yet, and outside Canada the ground is flat. Trees come with Toronto, Windsor and Quebec City only, and Markham
   has no parks or water.
-- Quebec City has no lot lines, because Quebec publishes no cadastre as open data, and no development applications.
+- Quebec City has no development applications, and its lot lines are land-use units, not the cadastre.
   Its address search reads the City's address file; streets just outside the City (Lévis, L'Ancienne-Lorette,
   Wendake) are not found, so type coordinates there.
 - Quebec City's aerial photo comes from a provincial map service that is not listed on Données Québec; if it stops

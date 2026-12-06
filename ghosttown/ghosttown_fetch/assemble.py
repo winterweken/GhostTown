@@ -441,8 +441,8 @@ def assemble(request, net, *, progress=None, now=None):
                 doc["elements"].extend(built(f"{source_key}_trees", f"{prov.name} trees",
                                              lambda: prov.build_trees(found, frame, terrain)))
 
-        if "parcels" in layers and prov.parcels_missing:
-            ctx.note(doc, "info", f"{source_key}_parcels", prov.parcels_missing)
+        if "parcels" in layers and prov.parcels_note:
+            ctx.note(doc, "info", f"{source_key}_parcels", prov.parcels_note)
         if "parcels" in layers and prov.parcels_spec:
             found = attempt(f"{prov.name} parcels", 65, f"{source_key}_parcels", source_key,
                             lambda: prov.fetch_parcels(net, lat, lon, radius))

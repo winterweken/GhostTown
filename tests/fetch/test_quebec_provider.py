@@ -8,6 +8,7 @@ from ghosttown_fetch import assemble, providers
 from ghosttown_fetch.frame import Frame
 from ghosttown_fetch.net import SourceError
 from ghosttown_fetch.sources import ontario_lidar, quebec, quebec_lidar
+from ghosttown_fetch.terrain import FlatTerrain
 from ghosttown_fetch.trees import tree_meshes
 from fakes import FakeNet, router
 from quebec_samples import CHATEAU, city_csv, jpeg, square_wkt
@@ -157,6 +158,17 @@ def test_trees_take_the_lidar_height_else_one_from_the_trunk():
     assert tops["tree:quebec_city:2"] == pytest.approx(top_of(12.8))   # 4 + 0.22 × 40 cm
 
 
+def test_lot_lines_are_the_land_use_units():
+    net = FakeNet({quebec.CITY: _city(land_use=LAND)})
+    found = QC.fetch_parcels(net, LAT, LON, 200)
+    assert sorted(f["properties"]["NO_SEQUENCE"] for f in found) == ["1", "2", "3"]   # every use, not only green
+    lots = QC.build_parcels(found, F, FlatTerrain(), 200)
+    assert sorted(e["id"] for e in lots) == ["quebec_city:parcel:1", "quebec_city:parcel:2", "quebec_city:parcel:3"]
+    names = {e["id"]: e["name"] for e in lots}
+    assert names["quebec_city:parcel:2"] == "Résidentiel faible densité"
+    assert all(ln["kind"] == "parcel" for e in lots for ln in e["lines"])
+
+
 def test_lidar_for_a_site_follows_the_province():
     assert assemble.lidar_source("quebec_city", LAT, LON) is quebec_lidar
     assert assemble.lidar_source("toronto", 43.65, -79.38) is ontario_lidar
@@ -181,9 +193,9 @@ def test_assemble_quebec_city_end_to_end(tmp_path, monkeypatch):
     assert doc["region"] == "quebec_city" and doc["survey"]["epsg"] == "EPSG:2949"
     assert {s["key"] for s in doc["sources"]} == {"quebec", "quebec_city"}
     kinds = {e["kind"] for e in doc["elements"]}
-    assert {"building", "tree", "road", "sidewalk", "water", "green"} <= kinds
+    assert {"building", "tree", "road", "sidewalk", "water", "green", "parcel"} <= kinds
     texts = [n["text"] for n in doc["notes"]]
-    assert QC.buildings_label in texts and QC.parcels_missing in texts
+    assert QC.buildings_label in texts and QC.parcels_note in texts
     assert "Aerial photo: Gouvernement du Québec, 2025." in texts
     assert doc["photo"]["source"] == "quebec" and (tmp_path / "photo.jpg").exists()
     building = next(e for e in doc["elements"] if e["id"] == "quebec:building:bati1")

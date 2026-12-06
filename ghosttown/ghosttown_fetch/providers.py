@@ -34,7 +34,7 @@ class MunicipalProvider:
     # and the source keys its buildings and photo come from when they aren't the city's own.
     buildings_source = None
     buildings_label = None
-    parcels_missing = None
+    parcels_note = None        # said whenever a site asks for parcels: what its lot lines are, or why it has none
 
     def notes(self):
         """The notes gathered since the last call, as (level, code, text), and forget them."""
@@ -316,6 +316,7 @@ WALK_WIDTH_M = 1.5
 PATH_WIDTHS_M = {"Trottoir": 0.9, "Escalier public": 1.0, "Sentier": 0.75, "Allée sentier de parc": 1.0,
                  "Allée lien piétonnier": 1.0, "Passerelle": 1.25}
 GREEN_CODES = ("PEV", "FB")          # land use: parcs et espaces verts, forêt
+LAND_USE_COLUMNS = ["NO_SEQUENCE", "CODE_USAGE", "DESCRIPTION_USAGE"]
 ROOF_PERCENTILE = 90                 # a flat top at this share of the LiDAR heights inside the outline
 ROOF_INSET_M = 0.7                   # sampled this far inside the outline, clear of the eaves and the street
 MIN_MEASURED_M = 2.0                 # less LiDAR than this inside an outline is no building there now (gone, or a shed)
@@ -328,11 +329,12 @@ class QuebecCityProvider(MunicipalProvider):
 
     buildings_source = quebec.PROVINCE
     buildings_label = "Buildings: Gouvernement du Québec building outlines, heights from the province's LiDAR."
-    parcels_missing = "Quebec publishes no lot lines as open data, so the site has none."
+    parcels_note = ("Lot lines: the Ville de Québec's land-use units, which follow the lots but are not the "
+                    "cadastre (Quebec publishes none).")
 
     def __init__(self):
         super().__init__(id=quebec.CITY, name="Ville de Québec", box=(46.70, 47.00, -71.56, -71.10),
-                         buildings_spec={"wfs": quebec.BUILDING_LAYER})
+                         buildings_spec={"wfs": quebec.BUILDING_LAYER}, parcels_spec={"file": "land_use"})
         self.ground_specs = {"road": True, "sidewalk": True, "rail": True, "water": True, "green": True}
         self.trees_specs = [{"file": "trees"}]
         self.photo_spec = {"source_key": quebec.PROVINCE}
@@ -417,7 +419,7 @@ class QuebecCityProvider(MunicipalProvider):
                 add("water", f)
         if "green" in want:
             for f in quebec.city_features(net, "land_use", ["CODE_USAGE"], frame, radius_m, geometry="geometry",
-                                          keep=lambda r: r["CODE_USAGE"] in GREEN_CODES):
+                                          keep=lambda r: r["CODE_USAGE"] in GREEN_CODES, perimeter="PERIMETRE"):
                 add("green", f)
         return pieces
 
@@ -454,7 +456,14 @@ class QuebecCityProvider(MunicipalProvider):
         return trees.from_features(features, frame, terrain, source_key=quebec.CITY, height_field="HEIGHT")
 
     def fetch_parcels(self, net, lat, lon, radius_m):
-        return []
+        """The land-use file's units, one per property in the City's inventory: the nearest thing to lot lines
+        Quebec City publishes."""
+        return quebec.city_features(net, "land_use", LAND_USE_COLUMNS, Frame(lat, lon), radius_m,
+                                    geometry="geometry", perimeter="PERIMETRE")
+
+    def build_parcels(self, features, frame, terrain, radius_m):
+        return parcels.from_features(features, frame, terrain, radius_m, source_key=quebec.CITY,
+                                     id_field="NO_SEQUENCE", name_fn=lambda p: p.get("DESCRIPTION_USAGE") or "")
 
     def fetch_photo(self, net, frame, radius_m, out_dir):
         return quebec.photo(net, frame, radius_m, out_dir)

@@ -170,3 +170,18 @@ def test_a_city_geojson_file_is_cut_to_the_site():
 def test_a_city_geojson_file_that_isnt_says_so():
     with pytest.raises(SourceError, match="rail"):
         quebec.city_geojson(_files({"rail": b"<html>maintenance</html>"}), "rail", F, 300)
+
+
+def test_a_shape_too_small_to_reach_the_site_is_not_read():
+    far, near = LON + 0.05, LON          # 0.05° is about 3.8 km east
+    strip = f"POLYGON (({far} {LAT},{LON} {LAT},{LON} {LAT + 1e-4},{far} {LAT + 1e-4},{far} {LAT}))"
+    body = city_csv(["NO_SEQUENCE", "CODE_USAGE", "PERIMETRE", "geometry"], [
+        [1, "R", "80", square_wkt(near, LAT)],          # on the site
+        [2, "R", "80", square_wkt(far, LAT)],           # small and far: left out without being read
+        [3, "R", "7700", strip],                        # starts far but long enough to cross the site
+        [4, "R", "", square_wkt(near, LAT + 0.0005)],   # no perimeter: read as before
+        [5, "R", "80", "POLYGON ((not wkt"],            # never read, so never refused
+    ])
+    found = quebec.city_features(_files({"land_use": body}), "land_use", ["NO_SEQUENCE", "PERIMETRE"], F, 300,
+                                 geometry="geometry", perimeter="PERIMETRE")
+    assert sorted(f["properties"]["NO_SEQUENCE"] for f in found) == ["1", "3", "4"]

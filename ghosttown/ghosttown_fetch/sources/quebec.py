@@ -74,14 +74,37 @@ def city_rows(net, what, columns, keep=None):
     return [row for row in reader if keep is None or keep(row)]
 
 
-def city_features(net, what, columns, frame, reach_m, *, geometry="GEOMETRIE", keep=None):
+_FIRST_POINT = re.compile(r"\(\s*(-?\d+(?:\.\d*)?)\s+(-?\d+(?:\.\d*)?)")
+
+
+def _may_reach(row, geometry, perimeter, frame, box):
+    """False only when a shape cannot touch the box: its first point is further from it than half its perimeter
+    (in metres), the most any part of a closed shape can stray from that point. Reading the WKT of each of the
+    land-use file's 160,000 shapes takes about 20 s; this test takes a fraction of a second."""
+    try:
+        half = float(row[perimeter]) / 2.0
+        found = _FIRST_POINT.search(row[geometry] or "")
+        lon, lat = float(found.group(1)), float(found.group(2))
+    except (KeyError, TypeError, ValueError, AttributeError):
+        return True
+    lon0, lat0, lon1, lat1 = box
+    dx = max(0.0, lon0 - lon, lon - lon1) * frame.kx
+    dy = max(0.0, lat0 - lat, lat - lat1) * frame.ky
+    return dx * dx + dy * dy <= (half + 1.0) ** 2
+
+
+def city_features(net, what, columns, frame, reach_m, *, geometry="GEOMETRIE", keep=None, perimeter=None):
     """GeoJSON-like features from one of the City's files, cut to the site's box: every row whose shape
-    touches it, the other columns as properties."""
-    rows = city_rows(net, what, columns + [geometry], keep)
+    touches it, the other columns as properties. With `perimeter`, the column holding each shape's perimeter
+    in metres, shapes too far away to reach the box are dropped before their geometry is read."""
+    box = lonlat_box(frame, reach_m)
+    rows = city_rows(net, what, columns + [geometry], keep)   # a file without the perimeter is read whole
+    if perimeter:
+        rows = [row for row in rows if _may_reach(row, geometry, perimeter, frame, box)]
     if not rows:
         return []
     shapes = shapely.from_wkt([row.get(geometry) or "GEOMETRYCOLLECTION EMPTY" for row in rows], on_invalid="ignore")
-    site = make_box(*lonlat_box(frame, reach_m))
+    site = make_box(*box)
     near = shapely.intersects(shapes, site)
     found = []
     for row, shape, inside in zip(rows, shapes, near):
