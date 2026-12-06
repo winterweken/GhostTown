@@ -10,6 +10,8 @@ import io
 import json
 import math
 import os
+import re
+import unicodedata
 import urllib.parse
 
 import shapely
@@ -28,6 +30,7 @@ FILES = {
     "roads": f"{_DATA}/e4915d10-9c33-47a8-8e06-cf39306ef583/resource/00bac318-9f36-4d29-9ad6-a0dcb5219235/download/vdq-voiepublique.csv",
     "water": f"{_DATA}/5d725484-a008-4c53-a0be-33798b69518d/resource/f3d372d2-6f7f-48af-bc5e-259b141d3143/download/vdq-hydrocourseauxsurface.csv",
     "land_use": f"{_DATA}/9f72df06-1b29-4647-831a-d10faa45a6aa/resource/20d0f1af-6f32-43aa-858c-6c5ba2800140/download/vdq-utilisationdusol.csv",
+    "addresses": f"{_DATA}/2567eac8-a3ce-423a-a43d-6b8e74708c1d/resource/cef2c0b7-8eac-4466-9a0b-6987501edace/download/vdq-adresse.csv",
     "trees": f"{_DATA}/34103a43-3712-4a29-92e1-039e9188e915/resource/13a51853-a5b5-4add-8791-02ccba5c1be7/download/vdq-arbrerepertorie.csv",
 }
 WFS = "https://servicesvecto3.mern.gouv.qc.ca/geoserver/ReferentielBatiment_Pub/wfs"
@@ -203,3 +206,66 @@ def photo(net, frame, radius_m, out_dir):
     atomic_write(os.path.join(out_dir, toronto_photo.FILE), body)
     return {"file": toronto_photo.FILE, "year": PHOTO_YEAR, "width_px": size, "height_px": size,
             "bounds_m": bounds, "source": PROVINCE}
+
+
+# Address search on the City's address file, whose RECHERCHE column reads "40  BOULEVARD HENRI-BOURASSA".
+_QUEBEC = re.compile(r"\b(QUEBEC|QC|QUE)\b|\bG[0-9][A-Z]")
+LOCALITY = {"QUEBEC", "QC", "QUE", "CANADA", "VILLE", "DE", "CITY"}
+_POSTCODE = re.compile(r"[A-Z]\d[A-Z]|\d[A-Z]\d|[A-Z]\d[A-Z]\d[A-Z]\d")
+
+
+def _plain(text):
+    """Upper case, accents off, punctuation but hyphens and apostrophes to spaces, spaces collapsed."""
+    s = unicodedata.normalize("NFKD", text or "").encode("ascii", "ignore").decode("ascii").upper()
+    return " ".join(re.sub(r"[^A-Z0-9 '\-]", " ", s).split())
+
+
+def is_quebec(text):
+    """True when an address names Quebec (Québec, QC) or has a Quebec City postcode (G...)."""
+    return bool(_QUEBEC.search(_plain(text)))
+
+
+def normalise(text):
+    """The street address part of what was typed, in the file's spelling: '1 rue des Carrières, Québec, QC
+    G1R 4P5' becomes '1 RUE DES CARRIERES'."""
+    tokens = _plain((text or "").split(",")[0]).split()
+    while len(tokens) > 2 and (tokens[-1] in LOCALITY or _POSTCODE.fullmatch(tokens[-1])):
+        tokens.pop()
+    return " ".join(tokens)
+
+
+def search_addresses(net, text, limit=5):
+    """Up to `limit` City addresses starting with what was typed, as the Toronto search gives them."""
+    norm = normalise(text)
+    if not norm:
+        return []
+    found = []
+    for row in city_rows(net, "addresses", ["RECHERCHE", "LATITUDE", "LONGITUDE"]):
+        label = _plain(row["RECHERCHE"])
+        if label.startswith(norm) and (len(label) == len(norm) or label[len(norm)] == " " or not norm[-1].isdigit()):
+            try:
+                found.append({"label": f"{_label(label)}, Québec", "lat": float(row["LATITUDE"]),
+                              "lon": float(row["LONGITUDE"]), "source": CITY})
+            except (TypeError, ValueError):
+                continue
+    found.sort(key=lambda r: (len(r["label"]), r["label"]))
+    seen, unique = set(), []
+    for r in found:   # a building's units share its point: keep the address itself
+        if (r["lat"], r["lon"]) not in seen:
+            seen.add((r["lat"], r["lon"]))
+            unique.append(r)
+    return unique[:limit]
+
+
+_PARTICLES = {"De", "Des", "Du", "La", "Le", "Les", "L'", "D'", "Et", "Au", "Aux"}
+
+
+def _label(text):
+    """'2325 RUE DE L'UNIVERSITE' as '2325 Rue de l'Universite'."""
+    words = []
+    for i, word in enumerate(text.title().split()):
+        for p in ("L'", "D'"):
+            if word.startswith(p) and len(word) > 2:
+                word = p.lower() + word[2:]
+        words.append(word.lower() if i > 1 and word in _PARTICLES else word)
+    return " ".join(words)

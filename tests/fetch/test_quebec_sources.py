@@ -118,3 +118,29 @@ def test_tiles_cover_the_box_exactly():
 def test_a_photo_answer_that_isnt_an_image_says_so(tmp_path):
     with pytest.raises(SourceError, match="aerial photo"):
         quebec.photo(FakeNet({quebec.PROVINCE: b"<ServiceExceptionReport/>"}), F, 150, str(tmp_path))
+
+
+ADDRESSES = city_csv(["ID", "NO_CIVIQUE", "NOM_VOIE", "RECHERCHE", "LATITUDE", "LONGITUDE"], [
+    [1, 1, "DES CARRIÈRES", "1  RUE DES CARRIÈRES", 46.8119, -71.2047],
+    [2, 10, "DES CARRIÈRES", "10  RUE DES CARRIÈRES", 46.8121, -71.2049],
+    [3, 1, "SAINT-JEAN", "1  RUE SAINT-JEAN", 46.8130, -71.2100],
+    [4, 1, "DES CARRIÈRES", "1  RUE DES CARRIÈRES UNITE 4", 46.8119, -71.2047],   # a unit at the same point
+    [5, 2325, "DE L'UNIVERSITÉ", "2325  RUE DE L'UNIVERSITÉ", 46.7793, -71.2699],
+])
+
+
+@pytest.mark.parametrize("text, quebec_", [
+    ("1 rue des Carrières, Québec", True), ("1 rue des Carrieres QC", True), ("1 rue des Carrières G1R 4P5", True),
+    ("320 Bay St, Toronto", False), ("100 Queen St W", False),
+])
+def test_an_address_naming_quebec_is_searched_in_quebec(text, quebec_):
+    assert quebec.is_quebec(text) is quebec_
+
+
+def test_the_city_address_search_matches_the_file_spelling():
+    net = _files({"addresses": ADDRESSES})
+    found = quebec.search_addresses(net, "1 rue des Carrières, Québec, QC G1R 4P5")
+    assert found == [{"label": "1 Rue des Carrieres, Québec", "lat": 46.8119, "lon": -71.2047, "source": "quebec_city"}]
+    assert quebec.search_addresses(net, "2325 rue de l'Université QC")[0]["label"] == "2325 Rue de l'Universite, Québec"
+    assert [r["label"] for r in quebec.search_addresses(net, "rue saint-jean québec")] == []   # a number first
+    assert len(quebec.search_addresses(net, "1 RUE")) == 2

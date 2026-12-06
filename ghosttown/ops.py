@@ -18,7 +18,8 @@ MISSING_SHAPELY = ("Ghost Town's shapely library isn't installed. Disable and re
                    "Preferences › Add-ons, or reinstall it.")
 MISSING_PILLOW = ("Ghost Town's Pillow library isn't installed. Disable and re-enable Ghost Town in "
                   "Preferences › Add-ons, or reinstall it.")
-NO_MATCH = "No Toronto address matched. Outside Toronto, enter latitude, longitude for now."
+NO_MATCH = ("No address matched. Addresses are found in Toronto and in Quebec City (add \"Québec\"); "
+            "elsewhere, enter latitude, longitude for now.")
 NO_TOKEN = f"Add your Mapillary token in Preferences › Add-ons › Ghost Town (or set {ls.TOKEN_ENV})."
 NO_SITE = "Pick a site in the Site panel first."
 NO_BUILDINGS = "This site has no buildings to dress."
@@ -334,7 +335,7 @@ class GHOSTTOWN_OT_build(_FetcherOperator, bpy.types.Operator):
 class GHOSTTOWN_OT_find(_FetcherOperator, bpy.types.Operator):
     bl_idname = "ghosttown.find"
     bl_label = "Find Address"
-    bl_description = "Look up a City of Toronto address and use its location"
+    bl_description = "Look up a City of Toronto or Ville de Québec address and use its location"
     bl_options = {"REGISTER"}
     key = "find"
 

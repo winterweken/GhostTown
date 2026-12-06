@@ -110,11 +110,13 @@ def _fail(out_dir, sentence, detail):
 def geocode(cache_dir, text, net_factory):
     try:
         from .net import Net, SourceError
-        from .sources import address
+        from .sources import address, quebec
     except ImportError as e:
         return {"ok": False, "error": f"A required library is missing ({e.name}); reinstall Ghost Town."}
     net = (net_factory or Net)(cache_dir, fresh=False)
     try:
+        if quebec.is_quebec(text):
+            return {"ok": True, "results": quebec.search_addresses(net, text)}
         return {"ok": True, "results": address.search(net, text)}
     except SourceError as e:
         return {"ok": False, "error": str(e)}

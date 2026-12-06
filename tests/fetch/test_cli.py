@@ -208,3 +208,13 @@ def test_a_token_that_cannot_go_in_a_header_is_refused_and_never_echoed(tmp_path
     for text in written:
         for piece in ("MLY|12", "34|ab", "12\n34", "12\\n34"):
             assert piece not in text
+
+
+def test_geocode_searches_quebec_city_when_the_address_names_it(tmp_path):
+    from fakes import FakeNet, router
+    from ghosttown_fetch.sources import quebec
+    from quebec_samples import city_csv
+    body = city_csv(["RECHERCHE", "LATITUDE", "LONGITUDE"], [["1  RUE DES CARRIÈRES", 46.8119, -71.2047]])
+    net = FakeNet({quebec.CITY: router({"vdq-adresse.csv": body})})
+    answer = cli.geocode(str(tmp_path), "1 rue des Carrières, Québec", lambda cache, fresh: net)
+    assert answer["ok"] and answer["results"][0]["source"] == "quebec_city"
