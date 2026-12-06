@@ -74,3 +74,27 @@ class RangeNet:
         if check is not None:
             check(body)
         return body
+
+
+def jpeg(width=64, height=64, colour=(90, 120, 60)):
+    import io
+    from PIL import Image
+    out = io.BytesIO()
+    Image.new("RGB", (width, height), colour).save(out, "JPEG")
+    return out.getvalue() + b"\x00" * 1100 if len(out.getvalue()) <= 1024 else out.getvalue()
+
+
+def city_csv(header, rows):
+    """A City file as the Données Québec download is: UTF-8 with a byte order mark, comma separated."""
+    import csv
+    import io
+    out = io.StringIO()
+    w = csv.writer(out)
+    w.writerow(header)
+    w.writerows(rows)
+    return ("﻿" + out.getvalue()).encode("utf-8")
+
+
+def square_wkt(lon, lat, d=0.0002):
+    return (f"POLYGON (({lon - d} {lat - d},{lon + d} {lat - d},{lon + d} {lat + d},{lon - d} {lat + d},"
+            f"{lon - d} {lat - d}))")
