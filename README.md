@@ -22,7 +22,7 @@ between colours by kind and the aerial photo. The build is shortened here. Data:
 Natural Resources Canada (see [Data and credits](#data-and-credits)).*
 
 Ghost Town is a free, open-source extension for Blender 5.2 and later. It is at an early stage
-(version 0.9): Toronto, Windsor, Mississauga, Markham, and Hamilton are covered in depth with municipal open data and an aerial photo of the site, with georeferencing across Lake Ontario and southern Ontario.
+(version 0.9): Toronto, Windsor, Mississauga, Markham, Hamilton and Quebec City are covered in depth with municipal open data and an aerial photo of the site, with georeferencing across Lake Ontario, southern Ontario and Quebec City.
 
 ## What you get
 
@@ -31,6 +31,7 @@ Ghost Town is a free, open-source extension for Blender 5.2 and later. It is at 
 | **City of Toronto** | City 3D Massing model, newest edition: stepped parts with measured heights | NRCan elevation, 2 m grid | Roads, sidewalks, parking, rail, water, parks, trees, parcels, aerial photo | Yes |
 | **City of Windsor** | Municipal building outlines with measured top and ground heights | NRCan elevation, 2 m grid | Roads, Detroit River & water bodies, parks, sidewalks, trees, parcels, aerial photo | Type coordinates |
 | **Mississauga, Markham, Hamilton** | Municipal building footprints with guessed heights (Mississauga) or OpenStreetMap | NRCan elevation | Roads, municipal parcels, aerial photo; in Mississauga and Hamilton also water bodies (Lake Ontario) and parks | Type coordinates |
+| **Ville de Québec** | The province's building outlines with heights measured from its LiDAR | NRCan elevation, 2 m grid | Roads, sidewalks, water (St. Lawrence, rivers), parks and woods, trees, aerial photo; no lot lines (Quebec publishes none) | Yes |
 | **Elsewhere in Canada** | OpenStreetMap | NRCan elevation where available | Plain ground only | Not yet (type coordinates) |
 | **Rest of the world** | OpenStreetMap | Flat | Plain ground only | Not yet (type coordinates) |
 
@@ -44,7 +45,9 @@ Each build makes one collection, `Context · <site>`:
   Ontario, with **LiDAR roofs** ticked, each building also gets two roofs measured from the province's
   LiDAR: a fitted roof of a few planar faces, which a build shows, and the sampled LiDAR surface. You can
   switch between them and the flat top. Buildings from the City of Toronto's model keep its massing, the
-  same flat-topped blocks the City publishes as SketchUp and AutoCAD files.
+  same flat-topped blocks the City publishes as SketchUp and AutoCAD files. In Quebec City every building's
+  height is measured from the province's LiDAR canopy height model, whether or not **LiDAR roofs** is ticked;
+  ticked, it also gets the two roofs, measured from the same LiDAR.
 - **Ground:** one draped surface per kind (road, sidewalk, parking, rail, water, green, plain ground).
   The pieces share their edges, so there are no cracks or overlaps. Water lies flat at its shoreline.
 - **Contours:** the terrain's contour lines every 0.5 m, at round heights above sea level, merged into one
@@ -53,11 +56,13 @@ Each build makes one collection, `Context · <site>`:
   thinned to stay under Revit's 10,000 import points: simplified in plan first, then every 1, 2, 5 m or
   wider, as a map would. Flat ground has none.
 - **Trees:** a trunk and a low-poly crown each, merged into one object. Toronto's are sized from the City's tree
-  heights; Windsor's data has no heights, so its trees are all one size.
+  heights; Windsor's data has no heights, so its trees are all one size. Quebec City's are as tall as the
+  province's LiDAR measures over each one, or sized from the trunk's diameter where it does not.
 - **Parcels:** lot lines draped 15 cm above the ground.
-- **Aerial photo** (Toronto, Windsor, Mississauga, Markham and Hamilton): the newest aerial orthophoto of the site,
-  the City's in Toronto and Windsor and the Province's in the other three, kept inside the .blend file, for the
-  ground and low roofs. See [Use](#use).
+- **Aerial photo** (Toronto, Windsor, Mississauga, Markham, Hamilton and Quebec City): the newest aerial orthophoto
+  of the site, the City's in Toronto and Windsor, Ontario's in Mississauga, Markham and Hamilton, and the Gouvernement
+  du Québec's 2025 20 cm photo in Quebec City, kept inside the .blend file, for the ground and low roofs. See
+  [Use](#use).
 - **Development applications** (Toronto, when ticked): a see-through box on every nearby site with an open
   development application, a building going up or one just finished, coloured by where it stands: under
   construction, recently built, appealed, under review, approved, or Committee of Adjustment. The boxes are in an
@@ -115,7 +120,8 @@ executable first. Install the zip as above.
 ## Use
 
 1. In the 3D View, open the sidebar (N) and the **Ghost Town** tab.
-2. **Location:** type a Toronto address such as `320 Bay St` and press the search button beside it. If
+2. **Location:** type a Toronto address such as `320 Bay St`, or a Quebec City one such as
+   `1 rue des Carrières, Québec` (name `Québec` or `QC`, or give the postcode), and press the search button beside it. If
    several addresses match, pick one. Anywhere else, type `latitude, longitude`, for example
    `51.5074, -0.1278`.
 3. **Site name** (optional) names the collection. A found address fills it in.
@@ -130,8 +136,10 @@ executable first. Install the zip as above.
    a minute more.
 6. Press **Build Context**. A 300 m site takes about 10 seconds and a 1000 m site about 20. With **LiDAR
    roofs** ticked a build takes a few minutes more, because the province's server is slow to send the LiDAR
-   (a 300 m site in Hamilton took about 4 minutes). Cancel or Esc stops it, and Ctrl+Z removes a finished
-   build in one step.
+   (a 300 m site in Hamilton took about 4 minutes). In Quebec City the building heights always come from the
+   province's LiDAR: the first build there downloads the City's files (about 190 MB, kept for 30 days) and the
+   LiDAR under the site, and took about 3 minutes for 300 m around the Château Frontenac; with the City's files
+   already downloaded, 300 m at Université Laval took about 40 seconds. Cancel or Esc stops it, and Ctrl+Z removes a finished build in one step.
 
 Building the same site again replaces what Ghost Town made and keeps anything you added, including
 your own objects and collections inside the context collection.
@@ -268,7 +276,7 @@ To export by hand instead:
 - **Survey point.** The model stays at the origin, which is the site's latitude and longitude at ground
   level. After a build, the panel shows where that origin sits on the survey grid, and its copy button
   puts the values on the clipboard. The grid is the City's own in Toronto (NAD83(CSRS) / MTM zone 10,
-  EPSG:2952) and the site's UTM zone elsewhere. The same values are on the `Context origin` empty as
+  EPSG:2952) and in Quebec City (NAD83(CSRS) / MTM zone 7, EPSG:2949), and the site's UTM zone elsewhere. The same values are on the `Context origin` empty as
   `survey_easting_m`, `survey_northing_m`, `survey_elevation_m` and `survey_grid_angle_deg`.
 - To set Revit's survey point, go to **Manage › Coordinates › Specify Coordinates at Point**, pick the
   model's origin, and enter the northing, easting and elevation. Ghost Town's +y is true north, while
@@ -290,6 +298,8 @@ you used. The panel lists them after every build.
 | City of Mississauga open data | Building footprints, roads, water bodies (Lake Ontario, creeks), parks, tax and property parcels | Contains information licensed under the Open Government Licence – City of Mississauga |
 | City of Markham open data | Roads, property assessment parcels | Contains information licensed under the Open Government Licence – City of Markham |
 | City of Hamilton open data | Roads, water bodies (Hamilton Harbour, Lake Ontario), parks, assessment parcels | Contains information licensed under the Open Government Licence – City of Hamilton |
+| Ville de Québec (Données Québec) | Roads, sidewalks, water, parks and woods (land use), trees, addresses, city boundary | Contains data from the Ville de Québec, CC BY 4.0 |
+| Gouvernement du Québec (Données Québec) | Building outlines (Référentiel québécois sur les bâtiments), LiDAR canopy height model (building and tree heights, roofs), 2025 aerial photo | Contains data from the Gouvernement du Québec, CC BY 4.0 |
 | Natural Resources Canada (HRDEM) | Terrain | Contains information licensed under the Open Government Licence – Canada |
 | Geospatial Ontario | Ontario Imagery aerial orthophotography, LiDAR DTM/DSM | Contains information licensed under the Open Government Licence – Ontario |
 | OpenStreetMap | Buildings where no municipal model exists | © OpenStreetMap contributors (ODbL) |
@@ -309,7 +319,10 @@ you rely on against a survey.
 **Privacy.** Apart from the Mapillary servers Street Look adds (below), Ghost Town contacts only `gis.toronto.ca`
 and the City's open data portal (`ckan0.cf.opendata.inter.prod-toronto.ca`), `datacube.services.geo.ca` and
 `overpass-api.de`, and, only with **LiDAR roofs** ticked, `ws.geoservices.lrc.gov.on.ca`, and only when you press
-the search button, Build Context or Apply Street Look. It sends what the query needs (the address you search for, or
+the search button, Build Context or Apply Street Look. For a site in Quebec City it contacts instead
+`www.donneesquebec.ca` (the City's files), `servicesvecto3.mern.gouv.qc.ca` (building outlines),
+`servicesmatriciels.mern.gouv.qc.ca` (aerial photo) and `diffusion.mffp.gouv.qc.ca` (LiDAR, read in parts of each
+map sheet's file, 20–200 MB a site), with `datacube.services.geo.ca` for the terrain. It sends what the query needs (the address you search for, or
 the location and radius you build) and nothing else. Answers are cached on your computer for 30 days; with **Development applications** ticked, the City's application points and its applications and building permits tables are kept for a day (about 17 MB, cleared by the next day's build) and its address points for a week. The City's 3D
 Massing model is downloaded once per yearly edition (81 MB, about 300 MB unpacked in the cache folder) and kept
 until a newer edition comes out. It lives in the cache folder (Preferences › Add-ons › Ghost Town › Cache folder,
@@ -334,12 +347,19 @@ the City's massing model); the photos are the blurred thumbnails Mapillary serve
 colours and heights read from them reach the .blend file.
 
 Ghost Town is an independent project. It is not affiliated with or endorsed by the City of Toronto,
-Natural Resources Canada, the Province of Ontario, OpenStreetMap or Mapillary.
+the Ville de Québec, the Gouvernement du Québec, Natural Resources Canada, the Province of Ontario, OpenStreetMap
+or Mapillary.
 
 ## Known limits
 
-- Outside Toronto, Windsor, Mississauga, Markham and Hamilton there are no roads, trees or parcels yet, and
-  outside Canada the ground is flat. Trees come with Toronto and Windsor only, and Markham has no parks or water.
+- Outside Toronto, Windsor, Mississauga, Markham, Hamilton and Quebec City there are no roads, trees or parcels
+  yet, and outside Canada the ground is flat. Trees come with Toronto, Windsor and Quebec City only, and Markham
+  has no parks or water.
+- Quebec City has no lot lines, because Quebec publishes no cadastre as open data, and no development applications.
+  Its address search reads the City's address file; streets just outside the City (Lévis, L'Ancienne-Lorette,
+  Wendake) are not found, so type coordinates there.
+- Quebec City's aerial photo comes from a provincial map service that is not listed on Données Québec; if it stops
+  answering, the site builds without a photo.
 - A site that lies inside one large lot, such as a big park or a campus, has no lot line: none crosses it.
 - Buildings are flat-topped prisms unless they have measured roofs (Ontario, outside the City of Toronto's
   3D Massing model). LiDAR roofs carry no roof planes, just measured points.

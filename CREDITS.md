@@ -20,6 +20,14 @@ Ghost Town downloads open data at build time. Credit the sources you use in anyt
   Contains information licensed under the Open Government Licence – City of Hamilton.
   https://open.hamilton.ca/
 
+- **Ville de Québec** open data on Données Québec (roads and sidewalks, water, land use, trees, addresses, city
+  boundary): Contains data from the Ville de Québec, CC BY 4.0.
+  https://www.donneesquebec.ca/ — https://creativecommons.org/licenses/by/4.0/
+- **Gouvernement du Québec** open data on Données Québec (building outlines from the Référentiel québécois sur les
+  bâtiments, the LiDAR canopy height model, the 2025 aerial orthophoto mosaic): Contains data from the Gouvernement
+  du Québec, CC BY 4.0.
+  https://www.donneesquebec.ca/ — https://creativecommons.org/licenses/by/4.0/
+
 - **Natural Resources Canada** HRDEM elevation: Contains information licensed under the Open Government Licence – Canada.
   https://open.canada.ca/en/open-government-licence-canada
 - **Geospatial Ontario** Ontario Imagery orthophotography and lidar-derived Digital Surface and Terrain Models:

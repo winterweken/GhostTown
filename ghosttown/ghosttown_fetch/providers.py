@@ -1,15 +1,18 @@
 """Declarative municipal open data provider registry.
 
 Supports cities around Lake Ontario, Southern Ontario, and Windsor with municipal
-ArcGIS REST layers for parcels, buildings, ground, and trees.
+ArcGIS REST layers for parcels, buildings, ground, and trees, and Quebec City from the City's open data
+files and the province's services.
 """
+import numpy as np
 import shapely
 from shapely.geometry import Point
 
 from . import buildings, parcels, trees
+from .frame import Frame
 from .geom import feature_geometry, polygons, to_local
 from .net import SourceError
-from .sources import arcgis, ortho
+from .sources import arcgis, ortho, quebec, quebec_lidar
 
 
 class MunicipalProvider:
@@ -25,6 +28,18 @@ class MunicipalProvider:
         self.ground_specs = ground_specs or {}
         self.trees_specs = trees_specs or []
         self.photo_spec = photo_spec
+        self._notes = []
+
+    # What a provider says about its own data beyond the usual (assemble adds these to the context's notes),
+    # and the source keys its buildings and photo come from when they aren't the city's own.
+    buildings_source = None
+    buildings_label = None
+    parcels_missing = None
+
+    def notes(self):
+        """The notes gathered since the last call, as (level, code, text), and forget them."""
+        out, self._notes = self._notes, []
+        return out
 
     def in_box(self, lat, lon):
         lat_min, lat_max, lon_min, lon_max = self.box
@@ -288,7 +303,179 @@ HAMILTON = MunicipalProvider(
 )
 
 
+# Quebec City
+TREE_HEIGHT_CM = (4.0, 0.22, 25.0)   # with no LiDAR: 4 m plus 0.22 m per cm of trunk diameter, at most 25 m
+ROAD_WIDTHS_M = {"Autoroute": 9.0, "Artère principale": 7.5, "Artère secondaire": 6.5, "Collecteur principal": 6.0,
+                 "Collecteur secondaire": 5.5}
+ROAD_WIDTH_M = 4.5                   # half widths, as the Ontario cities' buffer_m
+ROAD_TYPES = ("Tronçon", "Autre (rue privée)")
+WALK_TYPES = ("Trottoir hors rue", "Lien piétonnier", "Lien piétonnier (privé)", "Rampe")
+WALK_WIDTH_M = 1.5
+GREEN_CODES = ("PEV", "FB")          # land use: parcs et espaces verts, forêt
+ROOF_PERCENTILE = 90                 # a flat top at this share of the LiDAR heights inside the outline
+ROOF_INSET_M = 0.7                   # sampled this far inside the outline, clear of the eaves and the street
+MIN_MEASURED_M = 2.0                 # less LiDAR than this inside an outline is no building there now (gone, or a shed)
+REACH_M = 250.0                      # outlines are fetched this far beyond the circle, like Toronto's
+
+
+class QuebecCityProvider(MunicipalProvider):
+    """The Ville de Québec: the City's files for ground and trees, the province's building outlines with heights from
+    its LiDAR canopy height model, and the province's aerial photo. Quebec publishes no lot lines."""
+
+    buildings_source = quebec.PROVINCE
+    buildings_label = "Buildings: Gouvernement du Québec building outlines, heights from the province's LiDAR."
+    parcels_missing = "Quebec publishes no lot lines as open data, so the site has none."
+
+    def __init__(self):
+        super().__init__(id=quebec.CITY, name="Ville de Québec", box=(46.70, 47.00, -71.56, -71.10),
+                         buildings_spec={"wfs": quebec.BUILDING_LAYER})
+        self.ground_specs = {"road": True, "sidewalk": True, "water": True, "green": True}
+        self.trees_specs = [{"file": "trees"}]
+        self.photo_spec = {"source_key": quebec.PROVINCE}
+
+    def fetch_boundary(self, net):
+        return quebec.boundary(net)
+
+    def fetch_buildings(self, net, lat, lon, radius_m):
+        frame = Frame(lat, lon)
+        features = quebec.buildings(net, frame, radius_m + REACH_M)
+        if not features:
+            return []   # so the site falls back to OpenStreetMap's buildings
+        return {"features": features, "heights": self._heights(net, frame, features, radius_m, radius_m + REACH_M)}
+
+    def _heights(self, net, frame, features, radius_m, reach):
+        """The LiDAR heights under the outlines that will be built (those touching the circle; the others only
+        help resolve overlaps), or None with a note saying why."""
+        site = Point(0.0, 0.0).buffer(radius_m)
+        local = [to_local(g, frame) for g in (feature_geometry(f) for f in features) if g is not None]
+        local = [g for g in local if g.intersects(site)]
+        if not local:
+            return None
+        minx, miny, maxx, maxy = shapely.union_all(local).bounds
+        bounds = [max(minx - 2, -reach), max(miny - 2, -reach), min(maxx + 2, reach), min(maxy + 2, reach)]
+        try:
+            return quebec_lidar.fetch(net, frame, bounds)
+        except quebec_lidar.NoLidar as e:
+            self._notes.append(("info", "quebec_buildings", f"{e} The buildings have a guessed height."))
+        except SourceError as e:
+            self._notes.append(("warn", "quebec_buildings", f"{e} The buildings have a guessed height."))
+        return None
+
+    def build_buildings(self, found, frame, terrain, radius_m):
+        features, heights = found["features"], found["heights"]
+        if not features:
+            return []
+        if heights is not None:
+            for feature in features:
+                geom = feature_geometry(feature)
+                h = roof_height(heights, to_local(geom, frame)) if geom is not None else None
+                feature.setdefault("properties", {})["_HEIGHT"] = h
+        return buildings.from_features(features, frame, terrain, radius_m, source_key=quebec.PROVINCE,
+                                       height_fn=lambda p: p.get("_HEIGHT"),
+                                       id_fn=lambda p: f"bati{p.get('IDENTIFIANT')}")
+
+    def fetch_ground(self, net, lat, lon, radius_m, frame, kinds=None, skipped=None):
+        want = set(kinds if kinds is not None else self.ground_specs)
+        pieces = {}
+
+        def add(kind, feature, buffer_m=None):
+            geom = feature_geometry(feature)
+            if geom is None:
+                return
+            try:
+                local = to_local(geom, frame)
+                if local.geom_type in ("LineString", "MultiLineString"):
+                    local = local.buffer(buffer_m or ROAD_WIDTH_M, cap_style="flat")
+                found = polygons(local)
+            except shapely.errors.GEOSException:
+                if skipped is not None:
+                    skipped.append((kind, (feature.get("properties") or {}).get("ID")))
+                return
+            if found:
+                pieces.setdefault(kind, []).extend(found)
+
+        if want & {"road", "sidewalk"}:
+            for f in quebec.city_features(net, "roads", ["TYPE", "CLASSIFICATION_ROUTIERE"], frame, radius_m):
+                p = f["properties"]
+                if p["TYPE"] in ROAD_TYPES and "road" in want:
+                    add("road", f, ROAD_WIDTHS_M.get(p["CLASSIFICATION_ROUTIERE"], ROAD_WIDTH_M))
+                elif p["TYPE"] in WALK_TYPES and "sidewalk" in want:
+                    add("sidewalk", f, WALK_WIDTH_M)
+        if "water" in want:
+            for f in quebec.city_features(net, "water", ["ID"], frame, radius_m):
+                add("water", f)
+        if "green" in want:
+            for f in quebec.city_features(net, "land_use", ["CODE_USAGE"], frame, radius_m, geometry="geometry",
+                                          keep=lambda r: r["CODE_USAGE"] in GREEN_CODES):
+                add("green", f)
+        return pieces
+
+    def fetch_trees(self, net, lat, lon, radius_m):
+        frame = Frame(lat, lon)
+        features = quebec.trees(net, frame, radius_m)
+        if not features:
+            return []
+        try:   # the buildings' heights read the same rows, so these usually come from the cache
+            heights = quebec_lidar.fetch(net, frame, (-radius_m, -radius_m, radius_m, radius_m))
+        except SourceError:   # NoLidar too: the trees then take their height from the trunk
+            heights = None
+        return {"features": features, "heights": heights}
+
+    def build_trees(self, found, frame, terrain):
+        features, heights = found["features"], found["heights"]
+        if not features:
+            return []
+        measured = None
+        if heights is not None:
+            xy = [frame.to_local(*f["geometry"]["coordinates"]) for f in features]
+            measured = heights.sample([p[0] for p in xy], [p[1] for p in xy])
+        base, per_cm, top = TREE_HEIGHT_CM
+        for i, f in enumerate(features):
+            p = f["properties"]
+            h = float(measured[i]) if measured is not None and np.isfinite(measured[i]) else None
+            if h is None or not 3.0 <= h <= 40.0:   # a crown under a roof or over a road reads wrong; fall back
+                try:
+                    h = min(top, base + per_cm * float(p.get("DIAMETRE") or 0))
+                except ValueError:
+                    h = None
+            p["HEIGHT"] = h
+            p["OBJECTID"] = p.get("ID")
+        return trees.from_features(features, frame, terrain, source_key=quebec.CITY, height_field="HEIGHT")
+
+    def fetch_parcels(self, net, lat, lon, radius_m):
+        return []
+
+    def fetch_photo(self, net, frame, radius_m, out_dir):
+        return quebec.photo(net, frame, radius_m, out_dir)
+
+
+def roof_height(heights, shape):
+    """The flat top of an outline from the LiDAR heights inside it: their ROOF_PERCENTILE-th percentile at 1 m
+    spacing, ROOF_INSET_M inside the edge (the centroid alone for an outline too small for that); None where the
+    LiDAR has nothing or less than MIN_MEASURED_M, so the building gets a guessed height."""
+    inner = shape.buffer(-ROOF_INSET_M)
+    target = inner if not inner.is_empty and inner.area >= 4.0 else shape
+    minx, miny, maxx, maxy = target.bounds
+    gx, gy = np.meshgrid(np.arange(minx + 0.5, maxx, 1.0), np.arange(miny + 0.5, maxy, 1.0))
+    gx, gy = gx.ravel(), gy.ravel()
+    inside = shapely.contains_xy(target, gx, gy)
+    xs, ys = gx[inside], gy[inside]
+    if len(xs) < 3:
+        c = shape.representative_point()
+        xs, ys = np.array([c.x]), np.array([c.y])
+    values = heights.sample(xs, ys)
+    values = values[np.isfinite(values)]
+    if len(values) == 0:
+        return None
+    top = float(np.percentile(values, ROOF_PERCENTILE))
+    return top if top >= MIN_MEASURED_M else None
+
+
+QUEBEC_CITY = QuebecCityProvider()
+
+
 PROVIDERS = {
+    "quebec_city": QUEBEC_CITY,
     "windsor": WINDSOR,
     "mississauga": MISSISSAUGA,
     "markham": MARKHAM,

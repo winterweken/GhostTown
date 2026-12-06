@@ -78,12 +78,12 @@ def test_no_lidar_request_unless_asked(tmp_path):
     assert "lidar" not in doc and all(source != "ontario" for _, source, _ in net.calls)
 
 
-def test_outside_ontario_there_is_no_request_and_a_note_says_so(tmp_path, monkeypatch):
+def test_outside_ontario_and_quebec_there_is_no_request_and_a_note_says_so(tmp_path, monkeypatch):
     monkeypatch.setattr(ontario_lidar, "covers", lambda lat, lon: False)
     net = _net(AssertionError("LiDAR asked for"))
     doc = assemble(_req(tmp_path, layers=WITH_LIDAR), net)
     assert "lidar" not in doc and all(source != "ontario" for _, source, _ in net.calls)
-    assert _notes(doc, "info") == [f"LiDAR roofs are available in Ontario only. {FLAT_ROOFS}"]
+    assert _notes(doc, "info") == [f"LiDAR roofs are available in Ontario and Quebec only. {FLAT_ROOFS}"]
 
 
 def test_a_failing_service_is_a_warning_and_the_build_goes_on(tmp_path):

@@ -71,7 +71,7 @@ class GhostTownResult(bpy.types.PropertyGroup):
 class GhostTownSettings(bpy.types.PropertyGroup):
     # Text, not FloatProperty: Blender floats are single precision (about 0.5 m at these latitudes).
     location: StringProperty(
-        name="Location", description="An address in Toronto (then press Find), or latitude, longitude")
+        name="Location", description="An address in Toronto or Quebec City (then press Find), or latitude, longitude")
     site_name: StringProperty(
         name="Site name", description="Names the collection, e.g. the street address")
     radius: EnumProperty(name="Radius", items=RADII, default="300")
@@ -80,10 +80,11 @@ class GhostTownSettings(bpy.types.PropertyGroup):
     results: CollectionProperty(type=GhostTownResult)
     fetch_photo: BoolProperty(
         name="Aerial photo", default=True,
-        description="Toronto: fetch the City's newest aerial photo of the site (one download)")
+        description="Fetch an aerial photo of the site: the City's newest in Toronto, the province's in Quebec "
+                    "City, Geospatial Ontario's or the city's elsewhere in Ontario (one download)")
     fetch_lidar: BoolProperty(
         name="LiDAR roofs (slower)", default=False,
-        description="Ontario: fetch the province's LiDAR and measure roofs from it, fitted and sampled, for "
+        description="Ontario and Quebec: fetch the province's LiDAR and measure roofs from it, fitted and sampled, for "
                     "buildings the City of Toronto's 3D Massing model doesn't cover. "
                     "A large download; the first request can take a minute")
     fetch_applications: BoolProperty(

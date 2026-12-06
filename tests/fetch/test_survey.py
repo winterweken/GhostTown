@@ -15,11 +15,13 @@ CASES = [
     ("Bergen, UTM 32V", 60.39299, 5.32415, 32632, 297477.3070, 6700830.0632, -3.1969861),
     ("Longyearbyen, UTM 33X", 78.2232, 15.6267, 32633, 514278.7151, 8683355.4695, 0.6135091),
     ("Quito, UTM 17S", -0.1807, -78.4678, 32717, 781861.4575, 9980007.5669, -0.0079914),
+    ("Château Frontenac, MTM 7", 46.8119, -71.2047, 2949, 251020.9915, 5186058.6247, -0.5138166),
+    ("Sainte-Foy, MTM 7", 46.7790, -71.2860, 2949, 244780.0543, 5182460.4730, -0.5727891),
 ]
 
 
 def _grid(epsg, lat, lon):
-    return survey.MTM10 if epsg == 2952 else survey.utm(lat, lon)
+    return {2952: survey.MTM10, 2949: survey.MTM7}.get(epsg) or survey.utm(lat, lon)
 
 
 @pytest.mark.parametrize("name, lat, lon, epsg, e, n, gamma", CASES, ids=[c[0] for c in CASES])
@@ -51,3 +53,8 @@ def test_survey_point_is_rounded_and_keeps_an_unknown_elevation_empty():
     assert p == {"epsg": "EPSG:2952", "name": "NAD83(CSRS) / MTM zone 10", "easting_m": 314400.285,
                  "northing_m": 4834420.675, "elevation_m": 84.712, "grid_angle_deg": 0.082146}
     assert survey.survey_point("world", 51.5007, -0.1246, None)["elevation_m"] is None
+
+
+def test_quebec_city_sites_use_mtm_zone_7():
+    assert survey.grid_for("quebec_city", 46.81, -71.20) is survey.MTM7
+    assert survey.survey_point("quebec_city", 46.8119, -71.2047, 60.0)["epsg"] == "EPSG:2949"

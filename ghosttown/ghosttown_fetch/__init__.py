@@ -34,7 +34,9 @@ SOURCE_NAMES = {"osm": "OpenStreetMap", "toronto": "City of Toronto", "nrcan": "
                 "windsor": "City of Windsor",
                 "mississauga": "City of Mississauga",
                 "markham": "City of Markham",
-                "hamilton": "City of Hamilton"}
+                "hamilton": "City of Hamilton",
+                "quebec_city": "Ville de Québec",
+                "quebec": "Gouvernement du Québec"}
 CREDITS = {
     "osm": "© OpenStreetMap contributors",
     "toronto": "Contains information licensed under the Open Government Licence – Toronto",
@@ -47,6 +49,8 @@ CREDITS = {
     "mississauga": "Contains information licensed under the Open Government Licence – City of Mississauga",
     "markham": "Contains information licensed under the Open Government Licence – City of Markham",
     "hamilton": "Contains information licensed under the Open Government Licence – City of Hamilton",
+    "quebec_city": "Contains data from the Ville de Québec, CC BY 4.0 (Données Québec)",
+    "quebec": "Contains data from the Gouvernement du Québec, CC BY 4.0 (Données Québec)",
 }
 LOOK_SCHEMA = 1
 

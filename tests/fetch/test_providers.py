@@ -249,7 +249,11 @@ def _orders(prov, lat, lon):
     return {layer: query.get("orderByFields") for layer, query in _asked(prov, lat, lon).items()}
 
 
-@pytest.mark.parametrize("prov", list(providers.PROVIDERS.values()), ids=list(providers.PROVIDERS))
+# The cities served from ArcGIS layers; Quebec City reads files and other services (test_quebec_provider.py).
+ARCGIS = {k: p for k, p in providers.PROVIDERS.items() if not isinstance(p, providers.QuebecCityProvider)}
+
+
+@pytest.mark.parametrize("prov", list(ARCGIS.values()), ids=list(ARCGIS))
 def test_every_query_a_city_is_sent_names_only_fields_its_layer_has(prov):
     lat, lon = (prov.box[0] + prov.box[1]) / 2, (prov.box[2] + prov.box[3]) / 2
     asked = _asked(prov, lat, lon)      # a refusal would be raised here
@@ -262,7 +266,7 @@ def test_the_recorded_fields_are_of_the_layers_the_providers_name_and_of_no_othe
         specs = [prov.boundary, prov.parcels_spec, prov.buildings_spec, *prov.trees_specs,
                  *(spec for layers in prov.ground_specs.values() for spec in layers)]
         return {_layer(spec["url"]) for spec in specs if spec}
-    assert set().union(*(named(prov) for prov in providers.PROVIDERS.values())) == set(LAYER_FIELDS)
+    assert set().union(*(named(prov) for prov in ARCGIS.values())) == set(LAYER_FIELDS)
 
 
 def test_mississaugas_ground_is_fetched_though_two_of_its_layers_have_no_objectid():
